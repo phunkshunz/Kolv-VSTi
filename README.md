@@ -6,7 +6,7 @@ Hypnotisk, loopad och mörk techno, i gränslandet mellan Plastikman, den svensk
 
 Ett plugin från **MASKINHALLEN**. Klicka på loggan uppe till vänster för att läsa om båtvarvet Docklands.
 
-> **Status: steg 1 av 7 – motorn.** Ljudet är klart. Sekvensern, idémotorn, live-funktionerna och den riktiga layouten byggs i nästa steg.
+> **Status: steg 2 av 8 klart.** Motorn, sekvensern och de euklidiska banorna är klara. Rörelsen, idémotorn, live-funktionerna och den riktiga layouten byggs i nästa steg.
 
 ## Ladda ner
 
@@ -24,11 +24,13 @@ bash ~/Downloads/KOLV/installera.command
 
 Starta om Bitwig, eller tryck **Rescan** under Settings › Locations › Plug-ins. Sök på KOLV.
 
-## Så funkar den (steg 1)
+## Så funkar den
 
-**Höra den direkt:** tryck **PROVKÖR** uppe till höger. Då spelar en acid-loop på 16 steg. Den följer DAW:ens tempo, annars ratten TEMPO.
+**Starta:** tryck **SPELA** uppe till höger. Sekvensern följer DAW:ens tempo och position, annars ratten TEMPO.
 
-**Spela själv:** skicka MIDI. Monofonisk, senaste tangenten vinner.
+**Transponera:** när sekvensern går flyttar en tangent hela mönstret. C3 = ingen ändring.
+
+**Spela själv:** stäng av SPELA och skicka MIDI. Monofonisk, senaste tangenten vinner.
 - **Överlappande noter** glider (slide), precis som på en 303.
 - **Hård anslag** (velocity 100 eller mer) ger **accent**.
 
@@ -56,6 +58,28 @@ Starta om Bitwig, eller tryck **Rescan** under Settings › Locations › Plug-i
 - **ROST:** distorsion. Blir mörkare ju mer du vrider, och botten hålls kvar.
 - **VOLYM.**
 
+### SEKVENSER (flik)
+Fyra rader, och **varje rad har sin egen längd**. Ändra längden med ◀ ▶, eller klicka på ett grått steg för att förlänga raden dit. När raderna har olika längd glider de mot varandra, så mönstret upprepar sig nästan aldrig. Grundmönstret har till exempel toner på 16 steg, accenter på 13 och slides på 7.
+
+- **TON:** klicka för av/på. Dra upp eller ner för att byta ton (-12 till +24 halvtoner). Högerklick ger grundtonen igen.
+- **ACCENT:** klicka för av/på. Dra i sidled för att måla.
+- **SLIDE:** tonen glider in i nästa steg.
+- **FILTER-LÅS:** dra upp eller ner för att öppna eller stänga filtret på just det steget. Högerklick nollar.
+- **GRUNDTON, GATE** (hur länge tonerna ligger) och **SWING**.
+- **NOLLSTÄLL:** tillbaka till grundmönstret.
+
+### EUKLIDISKA BANOR (flik)
+Fyra banor som modulerar ljudet i sin egen rytm, helt oberoende av tonerna. Noterna går i en rytm, banorna i andra, och tillsammans blir det något nytt.
+
+- **MÅL:** Cutoff, Resonans, ROST, Decay eller Accent.
+- **STEG:** banans längd, 1–32.
+- **SLAG:** hur många slag som sprids ut så jämnt som möjligt. 5 av 16 eller 4 av 13 är klassiska techno-rytmer.
+- **ROTERA:** flyttar mönstret.
+- **DJUP:** hur mycket. Minus vänder riktningen, till exempel stänger filtret i stället för att öppna.
+- **DECAY:** hur länge varje puls ringer.
+
+Cirkeln visar rytmen och var banan är just nu.
+
 ### SÄKERHETSVENTIL
 Alltid på. En limiter i slutet som gör att KOLV aldrig kan skena eller skära sönder öronen, hur hårt du än kör. Lampan lyser när den tar i.
 
@@ -67,12 +91,13 @@ Alltid på. En limiter i slutet som gör att KOLV aldrig kan skena eller skära 
 
 ## Byggplan
 1. **Motorn** ✔
-2. Sekvensern: polymeter, slides, accenter och steg-lås
-3. Rörelsen: VARVTAL, SLAG, LFO:er och A/B-MORF
-4. Idémotorn: KASTA, tärningar, LÅS, GNISTA och RIKTNING
-5. Minnet och live: SPÅR, FÅNGA, SCENER, AUTOPILOT och TÄNDNING
-6. Layouten: kolven, varvräknaren och glöden
-7. 50 presets och demo till hemsidan
+2. **Sekvensern och euklidiska banor** ✔
+3. Rörelsen: VARVTAL, SLAG, LFO:er, A/B-MORF, FASDRIFT, GLAPP och euklidiskt eko
+4. Idémotorn: KASTA, tärningar, LÅS, GNISTA, RIKTNING, GRAVITATION och UTMATTNING
+5. Minnet och live: SPÅR, FÅNGA, SCENER, AUTOPILOT, TÄNDNING och DRAMATURGI
+6. Lyssna och reagera: ÖRAT (sidechain) och GROOVE-TJUVEN
+7. Layouten: kolven, varvräknaren och glöden
+8. 50 presets, demo till hemsidan och MASKINHALLEN-NÄTET
 
 ## Bygga själv
 

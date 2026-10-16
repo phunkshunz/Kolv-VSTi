@@ -113,8 +113,10 @@ public:
     void allNotesOff() { numHeld = 0; release(); }
 
     // Sekvensern (och MIDI) använder dessa två.
-    void trigger (int note, bool accent, bool legato, float velocity01 = 0.85f)
+    // lock01: filter-lås från sekvensern, -1..1 (= -3..+3 oktaver)
+    void trigger (int note, bool accent, bool legato, float velocity01 = 0.85f, float lock01 = 0.0f)
     {
+        lockTarget = lock01 * 3.0f;
         targetPitch = (float) note;
         lastAccent = accent;
         lastVel = velocity01;
@@ -138,6 +140,23 @@ public:
     void release() { gate = false; sliding = false; if (ampStage != Idle) ampStage = Release; }
 
     //==============================================================================
+    // Euklidiska banor: varje slag ger en puls som klingar av och styr ett mål.
+    enum Target { TargetOff, TargetCutoff, TargetReso, TargetRost, TargetDecay, TargetAccent };
+    static constexpr int kLanes = 4;
+    struct Lane { int target = TargetOff; float depth = 0.5f; float decayMs = 200.0f; };
+
+    void setLanes (const std::array<Lane, kLanes>& l) { lanes = l; }
+
+    void laneHit (int l)
+    {
+        const auto& ln = lanes[(size_t) l];
+        if (ln.target == TargetAccent)
+            accTrig = juce::jlimit (0.0f, 1.5f, accTrig + ln.depth); // pulsen laddar accenten
+        else
+            laneEnv[(size_t) l] = 1.0f;
+    }
+
+    //==============================================================================
     // Pass 1: styrsignaler för samples [start, end)
     void control (int start, int end)
     {
@@ -155,6 +174,12 @@ public:
         const float olja = p.olja;
         const float octShift = (float) p.octave * 12.0f;
 
+        std::array<float, kLanes> laneCoef {};
+        for (size_t l = 0; l < (size_t) kLanes; ++l)
+            laneCoef[l] = std::exp (std::log (0.01f) / (juce::jmax (0.01f, lanes[l].decayMs * 0.001f) * srF));
+        const float modSm = std::exp (-1.0f / (0.003f * srF)); // 3 ms utjämning, inga klick
+        const float lockSm = std::exp (-1.0f / (0.006f * srF));
+
         for (int i = start; i < end; ++i)
         {
             // amp-envelope
@@ -165,7 +190,30 @@ public:
                 case Release: ampValue *= relCoef; if (ampValue < 0.0001f) { ampValue = 0.0f; ampStage = Idle; } break;
                 case Idle:    break;
             }
-            fEnv *= fCoef;
+            // euklidiska banor -> mål
+            float mCut = 0.0f, mReso = 0.0f, mRost = 0.0f, mDec = 0.0f;
+            for (size_t l = 0; l < (size_t) kLanes; ++l)
+            {
+                laneEnv[l] *= laneCoef[l];
+                const float v = laneEnv[l] * lanes[l].depth;
+                switch (lanes[l].target)
+                {
+                    case TargetCutoff: mCut += v * 3.0f; break;
+                    case TargetReso:   mReso += v * 0.6f; break;
+                    case TargetRost:   mRost += v; break;
+                    case TargetDecay:  mDec += v * 2.0f; break;
+                    default: break;
+                }
+            }
+            modCut  = mCut  + modSm * (modCut  - mCut);
+            modReso = mReso + modSm * (modReso - mReso);
+            modRost = mRost + modSm * (modRost - mRost);
+            modDec  = mDec  + modSm * (modDec  - mDec);
+            lockOct = lockTarget + lockSm * (lockOct - lockTarget);
+
+            fEnv *= std::abs (modDec) > 0.001f
+                        ? std::exp (std::log (0.01f) / (juce::jmax (0.02f, fDecMs * std::exp2 (modDec) * 0.001f) * srF))
+                        : fCoef;
             accTrig *= accCoef;
             accSm = accTrig + accSmCoef * (accSm - accTrig); // accenten "laddar upp" när flera kommer i rad
 
@@ -180,7 +228,8 @@ public:
             const float oct = envDepth * 5.5f * fEnv
                             + accSm * accAmt * 2.2f
                             + sKey.getNextValue() * (curPitch - 57.0f) / 12.0f
-                            + dc * olja * 0.18f;
+                            + dc * olja * 0.18f
+                            + modCut + lockOct;
             const float cut = sCut.getNextValue() * std::exp2 (oct);
 
             const float accGain = noteAccent ? 1.0f + 0.45f * accAmt * juce::jmin (1.0f, accTrig * 2.0f + 0.4f) : 1.0f;
@@ -190,12 +239,12 @@ public:
             aF2[idx] = f2;
             aCut[idx] = cut;
             aAmp[idx] = ampValue * accGain * velGain;
-            aK[idx] = 4.15f * std::pow (sReso.getNextValue(), 0.9f);
+            aK[idx] = 4.15f * std::pow (juce::jlimit (0.0f, 1.0f, sReso.getNextValue() + modReso), 0.9f);
             aMorph[idx] = sMorph.getNextValue();
             aOsc2[idx] = sOsc2.getNextValue();
             aSub[idx] = sSub.getNextValue();
             aDrv[idx] = 0.6f + 3.4f * sDrv.getNextValue();
-            aRost[idx] = sRost.getNextValue();
+            aRost[idx] = juce::jlimit (0.0f, 1.0f, sRost.getNextValue() + modRost);
             aReset[idx] = pendingReset ? 1 : 0;
             pendingReset = false;
         }
@@ -309,5 +358,10 @@ private:
     Stage ampStage = Idle;
     float ampValue = 0.0f, fEnv = 0.0f, accTrig = 0.0f, accSm = 0.0f;
     float prevCut = 420.0f, prevAmp = 0.0f;
+
+    std::array<Lane, kLanes> lanes {};
+    std::array<float, kLanes> laneEnv {};
+    float modCut = 0.0f, modReso = 0.0f, modRost = 0.0f, modDec = 0.0f;
+    float lockTarget = 0.0f, lockOct = 0.0f;
 };
 } // namespace kolv

@@ -32,7 +32,7 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
     filterAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (s, "filter", filterType);
     addAndMakeVisible (filterType);
 
-    loopButton.setButtonText (juce::String::fromUTF8 ("PROVKÖR"));
+    loopButton.setButtonText ("SPELA");
     loopButton.setClickingTogglesState (true);
     loopAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (s, "loop", loopButton);
     addAndMakeVisible (loopButton);
@@ -41,9 +41,41 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
     bpm.setAccent (concrete);
     addAndMakeVisible (bpm);
 
+    // sekvenser-fliken
+    rootBox.addItemList ({ "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 1);
+    rootAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (s, "root", rootBox);
+    addAndMakeVisible (rootBox);
+    gateK.attach (s, "gate", "GATE"); gateK.setAccent (sodium); addAndMakeVisible (gateK);
+    swingK.attach (s, "swing", "SWING"); swingK.setAccent (sodium); addAndMakeVisible (swingK);
+    addAndMakeVisible (grid);
+    resetButton.setButtonText (juce::String::fromUTF8 ("NOLLSTÄLL"));
+    resetButton.setTooltip (juce::String::fromUTF8 ("Tillbaka till grundmönstret"));
+    resetButton.onClick = [this] { proc.editPattern ([] (kolv::SeqPattern& pat) { pat = kolv::SeqPattern::acidDefault(); }); grid.repaint(); };
+    addAndMakeVisible (resetButton);
+
+    // euklidiska banor
+    for (int l = 0; l < kolv::kEuclid; ++l)
+    {
+        euclid[(size_t) l] = std::make_unique<EuclidView> (proc, l);
+        addChildComponent (*euclid[(size_t) l]);
+    }
+
+    tabSeq.setButtonText ("SEKVENSER");
+    tabEu.setButtonText ("EUKLIDISKA BANOR");
+    for (auto* b : { &tabSeq, &tabEu })
+    {
+        b->setClickingTogglesState (true);
+        b->setRadioGroupId (77);
+        addAndMakeVisible (*b);
+    }
+    tabSeq.onClick = [this] { showTab (0); };
+    tabEu.onClick = [this] { showTab (1); };
+    tabSeq.setToggleState (true, juce::dontSendNotification);
+
     addChildComponent (about);
 
-    setSize (1040, 470);
+    setSize (1040, 700);
+    showTab (0);
     startTimerHz (30);
 }
 
@@ -91,6 +123,14 @@ void KolvEditor::paint (juce::Graphics& g)
     // paneler
     for (auto& sec : sections)
         drawPanel (g, sec.area, sec.title, sec.sub);
+
+    if (tab == 0)
+    {
+        drawPanel (g, bottomArea, "SEKVENSER", juce::String::fromUTF8 ("polymeter: varje rad har sin egen längd  ·  dra upp/ner på TON för att byta ton  ·  högerklick nollar"));
+        g.setColour (muted);
+        g.setFont (juce::FontOptions (9.5f));
+        g.drawText ("GRUNDTON", seqCtrlArea.withHeight (14), juce::Justification::centredLeft);
+    }
 
     // oscilloskop
     drawPanel (g, scopeArea, "LJUD", {});
@@ -163,6 +203,39 @@ void KolvEditor::resized()
     row2.removeFromLeft (12);
     scopeArea = row2;
 
+    // nedre delen: flikar + sekvenser eller banor
+    r.removeFromTop (12);
+    auto tabs = r.removeFromTop (28);
+    tabSeq.setBounds (tabs.removeFromLeft (130));
+    tabs.removeFromLeft (6);
+    tabEu.setBounds (tabs.removeFromLeft (170));
+    r.removeFromTop (8);
+    bottomArea = r;
+
+    auto inner = bottomArea.reduced (12, 10).withTrimmedTop (24);
+    seqCtrlArea = inner.removeFromLeft (120);
+    {
+        auto c = seqCtrlArea;
+        c.removeFromTop (16);
+        rootBox.setBounds (c.removeFromTop (26).withWidth (100));
+        c.removeFromTop (6);
+        auto kn = c.removeFromTop (88);
+        gateK.setBounds (kn.removeFromLeft (58));
+        swingK.setBounds (kn.removeFromLeft (58));
+        c.removeFromTop (6);
+        resetButton.setBounds (c.removeFromTop (26).withWidth (110));
+    }
+    inner.removeFromLeft (8);
+    grid.setBounds (inner);
+
+    auto eu = bottomArea;
+    const int w = (eu.getWidth() - 3 * 10) / kolv::kEuclid;
+    for (auto& v : euclid)
+    {
+        v->setBounds (eu.removeFromLeft (w));
+        eu.removeFromLeft (10);
+    }
+
     about.setBounds (getLocalBounds());
 }
 
@@ -185,6 +258,23 @@ void KolvEditor::timerCallback()
     levelShown = proc.level.load();
     repaint (scopeArea);
     repaint (valveArea);
+
+    // rutnätet och banorna ritas om när sekvensern går eller mönstret ändrats
+    const int pv = proc.patternVersion.load();
+    if (tab == 0 && (proc.isRunning() || pv != lastPatternVersion)) grid.repaint();
+    if (tab == 1) for (auto& v : euclid) v->repaint();
+    lastPatternVersion = pv;
+}
+
+void KolvEditor::showTab (int t)
+{
+    tab = t;
+    const bool seq = t == 0;
+    for (juce::Component* c : { (juce::Component*) &grid, (juce::Component*) &rootBox, (juce::Component*) &gateK,
+                                (juce::Component*) &swingK, (juce::Component*) &resetButton })
+        c->setVisible (seq);
+    for (auto& v : euclid) v->setVisible (! seq);
+    repaint();
 }
 
 void KolvEditor::mouseUp (const juce::MouseEvent& e)

@@ -12,7 +12,7 @@ juce::NormalisableRange<float> freqRange (float lo, float hi)
     return r;
 }
 
-enum class Unit { Pct, Hz, Ms, MsHold, Db, Semi, Cent, Oct, Morph, Bpm };
+enum class Unit { Pct, Hz, Ms, MsHold, Db, Semi, Cent, Oct, Morph, Bpm, Int, Bipolar, Swing };
 
 juce::String formatValue (Unit u, float v)
 {
@@ -29,6 +29,9 @@ juce::String formatValue (Unit u, float v)
         case Unit::Oct:    { const int o = juce::roundToInt (v); return o == 0 ? String ("0") : (o > 0 ? "+" : "") + String (o); }
         case Unit::Morph:  return v < 0.02f ? u8 ("Såg") : (v > 0.98f ? String ("Fyrkant") : String (juce::roundToInt (v * 100.0f)) + " %");
         case Unit::Bpm:    return String (v, 1);
+        case Unit::Int:    return String (juce::roundToInt (v));
+        case Unit::Bipolar: return (v > 0.005f ? "+" : "") + String (juce::roundToInt (v * 100.0f)) + " %";
+        case Unit::Swing:  return String (juce::roundToInt (50.0f + v * 16.5f)) + " %";
     }
     return String (v, 2);
 }
@@ -70,9 +73,30 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     f ("olja", "OLJA", { 0.0f, 1.0f }, 0.25f);
     f ("rost", "ROST", { 0.0f, 1.0f }, 0.2f);
     f ("vol", "Volym", { -24.0f, 6.0f }, 0.0f, Unit::Db);
-    // PROVKÖR
-    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "loop", 1 }, u8 ("Provkör"), false));
+    // SEKVENSER
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "loop", 1 }, "Spela", false));
     f ("bpm", "Internt tempo", { 60.0f, 200.0f, 0.1f }, 128.0f, Unit::Bpm);
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "root", 1 }, "Grundton",
+                                                         StringArray { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 9));
+    f ("gate", "Gate", { 0.1f, 0.95f }, 0.55f);
+    f ("swing", "Swing", { 0.0f, 1.0f }, 0.15f, Unit::Swing);
+
+    // EUKLIDISKA BANOR
+    struct LaneDef { int target, steps, hits; float depth, decay; };
+    const LaneDef defs[kolv::kEuclid] = { { 1, 16, 5, 0.45f, 140.0f }, { 2, 13, 4, 0.35f, 260.0f },
+                                           { 0, 7, 3, 0.5f, 120.0f }, { 0, 9, 2, 0.6f, 400.0f } };
+    for (int l = 0; l < kolv::kEuclid; ++l)
+    {
+        const String n = "Bana " + String (l + 1) + " ";
+        auto id = [l] (const char* x) { return KolvProcessor::laneId (l, x); };
+        layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id ("tgt"), 1 }, n + u8 ("mål"),
+                                                             StringArray { "Av", "Cutoff", "Resonans", "ROST", "Decay", "Accent" }, defs[l].target));
+        f (id ("steps"), n + "steg", { 1.0f, 32.0f, 1.0f }, (float) defs[l].steps, Unit::Int);
+        f (id ("hits"), n + "slag", { 0.0f, 32.0f, 1.0f }, (float) defs[l].hits, Unit::Int);
+        f (id ("rot"), n + "rotation", { 0.0f, 31.0f, 1.0f }, 0.0f, Unit::Int);
+        f (id ("depth"), n + "djup", { -1.0f, 1.0f }, defs[l].depth, Unit::Bipolar);
+        f (id ("dec"), n + "decay", freqRange (10.0f, 1500.0f), defs[l].decay, Unit::Ms);
+    }
     return layout;
 }
 } // namespace
@@ -88,6 +112,12 @@ KolvProcessor::KolvProcessor()
     pFDec = get ("fdec"); pAcc = get ("acc"); pKey = get ("key"); pFDrv = get ("fdrv"); pADec = get ("adec");
     pRel = get ("rel"); pGlide = get ("glide"); pOlja = get ("olja"); pRost = get ("rost"); pVol = get ("vol");
     pLoop = get ("loop"); pBpm = get ("bpm");
+    pRoot = get ("root"); pGate = get ("gate"); pSwing = get ("swing");
+    for (int l = 0; l < kolv::kEuclid; ++l)
+    {
+        auto lg = [&] (const char* x) { return get (laneId (l, x).toRawUTF8()); };
+        lanePs[(size_t) l] = { lg ("tgt"), lg ("steps"), lg ("hits"), lg ("rot"), lg ("depth"), lg ("dec") };
+    }
 }
 
 bool KolvProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -128,8 +158,10 @@ void KolvProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     mono.assign ((size_t) samplesPerBlock, 0.0f);
     engine.setParams (readParams());
     engine.prepare (sampleRate, samplesPerBlock);
-    loop.reset();
+    sequencer.reset();
     wasLooping = false;
+    numHeldKeys = 0;
+    transpose = 0;
     setLatencySamples (engine.getLatency());
 }
 
@@ -170,8 +202,25 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
     const bool looping = pLoop->load() > 0.5f;
     if (wasLooping && ! looping) engine.allNotesOff();
-    if (looping && ! wasLooping && ppq < 0.0) loop.reset();
+    if (looping && ! wasLooping && ppq < 0.0) sequencer.reset();
     wasLooping = looping;
+    running.store (looping);
+
+    {
+        const juce::SpinLock::ScopedTryLockType sl (patternLock);
+        if (sl.isLocked()) audioPattern = pattern;
+    }
+
+    std::array<kolv::EuclidSettings, kolv::kEuclid> eu {};
+    std::array<kolv::Engine::Lane, kolv::kEuclid> lanes {};
+    for (size_t l = 0; l < (size_t) kolv::kEuclid; ++l)
+    {
+        const auto& lp = lanePs[l];
+        eu[l] = { juce::roundToInt (lp.target->load()), juce::roundToInt (lp.steps->load()),
+                  juce::roundToInt (lp.hits->load()), juce::roundToInt (lp.rot->load()) };
+        lanes[l] = { eu[l].target, lp.depth->load(), lp.decay->load() };
+    }
+    engine.setLanes (lanes);
 
     // samla alla händelser (MIDI och PROVKÖR) och kör motorn fram till varje händelse
     int cursor = 0;
@@ -189,19 +238,41 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             const auto meta = *midiIt;
             const auto m = meta.getMessage();
             advanceTo (meta.samplePosition);
-            if (m.isNoteOn()) engine.midiNoteOn (m.getNoteNumber(), m.getFloatVelocity());
+            if (looping)
+            {
+                // när sekvensern går transponerar tangenterna hela mönstret (C3 = ingen ändring)
+                if (m.isNoteOn())
+                {
+                    if (numHeldKeys < (int) heldKeys.size()) heldKeys[(size_t) numHeldKeys++] = m.getNoteNumber();
+                    transpose = m.getNoteNumber() - 60;
+                }
+                else if (m.isNoteOff())
+                {
+                    int w = 0;
+                    for (int r = 0; r < numHeldKeys; ++r) if (heldKeys[(size_t) r] != m.getNoteNumber()) heldKeys[(size_t) w++] = heldKeys[(size_t) r];
+                    numHeldKeys = w;
+                    transpose = numHeldKeys > 0 ? heldKeys[(size_t) numHeldKeys - 1] - 60 : 0;
+                }
+            }
+            else if (m.isNoteOn()) engine.midiNoteOn (m.getNoteNumber(), m.getFloatVelocity());
             else if (m.isNoteOff()) engine.midiNoteOff (m.getNoteNumber());
             else if (m.isAllNotesOff() || m.isAllSoundOff()) engine.allNotesOff();
         }
     };
 
     if (looping)
-        loop.process (n, sr, juce::jlimit (40.0, 300.0, bpm), ppq, [&] (int off, auto fn)
-        {
-            handleMidiUpTo (off - 1);
-            advanceTo (off);
-            fn (engine);
-        });
+    {
+        // MIDI före blockets första steg först, så att transponeringen gäller direkt
+        handleMidiUpTo (0);
+        sequencer.process (n, sr, juce::jlimit (40.0, 300.0, bpm), ppq, audioPattern, eu,
+                           36 + juce::roundToInt (pRoot->load()), transpose, pGate->load(), pSwing->load(),
+                           [&] (int off, auto fn)
+                           {
+                               handleMidiUpTo (off - 1);
+                               advanceTo (off);
+                               fn (engine);
+                           });
+    }
 
     handleMidiUpTo (n);
     advanceTo (n);
@@ -228,7 +299,9 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 //==============================================================================
 void KolvProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    if (auto xml = apvts.copyState().createXml())
+    auto state = apvts.copyState();
+    state.setProperty ("pattern", getPattern().toString(), nullptr);
+    if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
 
@@ -236,7 +309,15 @@ void KolvProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (apvts.state.getType()))
-            apvts.replaceState (juce::ValueTree::fromXml (*xml));
+        {
+            auto tree = juce::ValueTree::fromXml (*xml);
+            if (tree.hasProperty ("pattern"))
+            {
+                const auto p = kolv::SeqPattern::fromString (tree["pattern"].toString());
+                editPattern ([&p] (kolv::SeqPattern& x) { x = p; });
+            }
+            apvts.replaceState (tree);
+        }
 }
 
 juce::AudioProcessorEditor* KolvProcessor::createEditor() { return new KolvEditor (*this); }
