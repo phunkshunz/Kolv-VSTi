@@ -1,6 +1,6 @@
 # KOLV
 
-Techno-maskin som VST3 och AU för macOS, och VST3 för Windows. Syskon till [BETONG](https://github.com/phunkshunz/Betong-VSTi), [ARMERING](https://github.com/phunkshunz/Armering-VSTi) och FUKT.
+Techno-maskin som VST3 och AU för macOS. Windows-versionen kommer senare. Syskon till [BETONG](https://github.com/phunkshunz/Betong-VSTi), [ARMERING](https://github.com/phunkshunz/Armering-VSTi) och FUKT.
 
 Hypnotisk, loopad och mörk techno, i gränslandet mellan Plastikman, den svenska loop-techno-vågen och Dubfire. En kolv gör samma slag om och om igen, och kraften bygger på trycket.
 
@@ -10,9 +10,7 @@ Ett plugin från **MASKINHALLEN**. Klicka på loggan uppe till vänster för att
 
 ## Ladda ner
 
-Mac: https://github.com/phunkshunz/Kolv-VSTi/releases/latest/download/KOLV-macOS.zip
-
-Windows: https://github.com/phunkshunz/Kolv-VSTi/releases/latest/download/KOLV-Windows.zip
+https://github.com/phunkshunz/Kolv-VSTi/releases/latest/download/KOLV-macOS.zip
 
 Ladda inte ner via den gröna knappen **Code**. Den ger bara källkoden, inte pluginet.
 
@@ -25,13 +23,6 @@ bash ~/Downloads/KOLV/installera.command
 ```
 
 Starta om Bitwig, eller tryck **Rescan** under Settings › Locations › Plug-ins. Sök på KOLV.
-
-## Installera på Windows
-
-1. Högerklicka på zip-filen och välj **Extrahera alla**.
-2. Dubbelklicka på **installera.bat**. Svara **Ja** när Windows frågar om administratör.
-3. Säger Windows "Windows skyddade datorn": klicka **Mer info** och sedan **Kör ändå**.
-4. Starta om din DAW.
 
 ## Så funkar den (steg 1)
 
@@ -85,7 +76,7 @@ Alltid på. En limiter i slutet som gör att KOLV aldrig kan skena eller skära 
 
 ## Bygga själv
 
-GitHub Actions bygger pluginet automatiskt och lägger upp det som release: en universell Mac-version (Intel och Apple Silicon, macOS 11 eller nyare) och en 64-bitars Windows-version.
+GitHub Actions bygger pluginet automatiskt och lägger upp det som release: en universell Mac-version för Intel och Apple Silicon, macOS 11 Big Sur eller nyare.
 
 ```
 cmake -B build -DCMAKE_BUILD_TYPE=Release
