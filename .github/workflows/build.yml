@@ -1,0 +1,99 @@
+name: Bygg KOLV för macOS och Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write # behövs för att skapa releaser
+
+jobs:
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Konfigurera
+        run: >
+          cmake -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Bygg
+        run: cmake --build build --config Release -j 3
+
+      - name: Paketera
+        run: |
+          ART=build/Kolv_artefacts/Release
+          mkdir -p dist/KOLV
+          cp -R "$ART/VST3/KOLV.vst3" dist/KOLV/
+          cp -R "$ART/AU/KOLV.component" dist/KOLV/
+          cp -R "$ART/Standalone/KOLV.app" dist/KOLV/
+          cp scripts/installera.command dist/KOLV/
+          chmod +x dist/KOLV/installera.command
+          for b in dist/KOLV/KOLV.vst3 dist/KOLV/KOLV.component dist/KOLV/KOLV.app; do
+            codesign --force --deep --sign - "$b"
+          done
+          cd dist && ditto -c -k --keepParent KOLV KOLV-macOS.zip
+
+      - name: Ladda upp
+        uses: actions/upload-artifact@v4
+        with:
+          name: KOLV-macOS
+          path: dist/KOLV-macOS.zip
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Konfigurera
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Bygg
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Paketera
+        shell: pwsh
+        run: |
+          $ART = "build/Kolv_artefacts/Release"
+          New-Item -ItemType Directory -Force dist/KOLV | Out-Null
+          Copy-Item -Recurse "$ART/VST3/KOLV.vst3" dist/KOLV/
+          Copy-Item "$ART/Standalone/KOLV.exe" dist/KOLV/
+          Copy-Item scripts/installera.bat dist/KOLV/
+          Compress-Archive -Path dist/KOLV -DestinationPath dist/KOLV-Windows.zip
+
+      - name: Ladda upp
+        uses: actions/upload-artifact@v4
+        with:
+          name: KOLV-Windows
+          path: dist/KOLV-Windows.zip
+
+  # Varje bygge på main blir en release, så att
+  # .../releases/latest/download/KOLV-macOS.zip och KOLV-Windows.zip
+  # alltid ger senaste versionen.
+  release:
+    if: github.event_name == 'push'
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Skapa release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('bygge-{0}', github.run_number) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('KOLV bygge {0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          body: "Ladda ner KOLV-macOS.zip (Mac) eller KOLV-Windows.zip (Windows) nedan. Installera enligt README."
+          files: |
+            dist/KOLV-macOS.zip
+            dist/KOLV-Windows.zip

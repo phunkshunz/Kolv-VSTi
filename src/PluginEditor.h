@@ -1,0 +1,45 @@
+#pragma once
+
+#include "PluginProcessor.h"
+#include "Gui.h"
+#include "About.h"
+
+// KOLV: tillfällig panel för steg 1. Den riktiga layouten (kolven, varvräknaren, glöden) kommer i steg 6.
+class KolvEditor : public juce::AudioProcessorEditor, private juce::Timer
+{
+public:
+    explicit KolvEditor (KolvProcessor&);
+    ~KolvEditor() override;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+
+private:
+    void timerCallback() override;
+
+    struct Section { juce::String title, sub; juce::Rectangle<int> area; std::vector<Knob*> knobs; };
+
+    KolvProcessor& proc;
+    KolvLnF lnf;
+
+    Knob morph, oct, osc2, osc2semi, osc2fine, sub;
+    Knob cut, reso, env, fdec, acc, key, fdrv;
+    Knob adec, rel, glide;
+    Knob olja, rost, vol;
+    Knob bpm;
+    juce::ComboBox filterType;
+    juce::TextButton loopButton;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> filterAtt;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> loopAtt;
+
+    std::vector<Section> sections;
+    juce::Rectangle<int> headerArea, logoArea, scopeArea, valveArea;
+    std::array<float, 256> scopeView {};
+    float valveShown = 0.0f, levelShown = 0.0f;
+
+    AboutOverlay about { "KOLV", juce::String::fromUTF8 ("TECHNO-MASKIN") };
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KolvEditor)
+};
