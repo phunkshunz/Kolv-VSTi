@@ -85,7 +85,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     f ("rost", "ROST", { 0.0f, 1.0f }, 0.2f);
     f ("vol", "Volym", { -24.0f, 6.0f }, 0.0f, Unit::Db);
     // SEKVENSER
-    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "loop", 1 }, "Spela", false));
+    // på från start: i en DAW spelar sekvensern när DAW:en spelar
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "loop", 1 }, "Sekvenser", true));
     f ("bpm", "Internt tempo", { 60.0f, 200.0f, 0.1f }, 128.0f, Unit::Bpm);
     c ("root", "Grundton", { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 9);
     f ("gate", "Gate", { 0.1f, 0.95f }, 0.55f);
@@ -212,6 +213,32 @@ void KolvProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     setLatencySamples (engine.getLatency() + valve.getLatency());
 }
 
+void KolvProcessor::loadPreset (int index)
+{
+    const auto& list = kolv::factoryPresets();
+    if (! juce::isPositiveAndBelow (index, (int) list.size())) return;
+    const auto& pr = list[(size_t) index];
+
+    // allt utom sekvenser-knappen och tempot nollställs först, så att inget blir kvar från förra ljudet
+    for (auto* prm : getParameters())
+        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm))
+        {
+            const auto id = rp->getParameterID();
+            if (id == "loop" || id == "bpm") continue;
+            rp->setValueNotifyingHost (rp->getDefaultValue());
+        }
+    for (const auto& [id, value] : pr.params)
+        if (auto* rp = apvts.getParameter (id))
+            rp->setValueNotifyingHost (rp->convertTo0to1 (value));
+    if (auto* v = apvts.getParameter ("vol"))
+        v->setValueNotifyingHost (v->convertTo0to1 (kolv::presetTrimDb (index)));
+
+    const auto pat = pr.pattern;
+    editPattern ([&pat] (kolv::SeqPattern& x) { x = pat; });
+    currentPreset.store (index);
+    updateHostDisplay (ChangeDetails().withProgramChanged (true));
+}
+
 void KolvProcessor::applyEvent (const kolv::SeqEvent& e)
 {
     switch (e.kind)
@@ -248,18 +275,22 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
     // var står DAW:en?
     double bpm = pBpm->load(), ppq = -1.0;
+    bool hostPlaying = false;
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
         {
             if (auto b = pos->getBpm()) bpm = *b;
-            if (pos->getIsPlaying())
+            hostPlaying = pos->getIsPlaying();
+            if (hostPlaying)
                 if (auto q = pos->getPpqPosition()) ppq = *q;
         }
     bpm = juce::jlimit (40.0, 300.0, bpm);
 
     engine.setParams (readParams (bpm));
 
-    const bool looping = pLoop->load() > 0.5f;
+    // I en DAW: sekvensern går bara när DAW:en spelar (play/stopp i Bitwig).
+    // I den fristående appen: SPELA startar och stoppar.
+    const bool looping = pLoop->load() > 0.5f && (! followsHost() || hostPlaying);
     if (wasLooping && ! looping) engine.allNotesOff();
     if (looping && ! wasLooping && ppq < 0.0) sequencer.reset();
     wasLooping = looping;
@@ -382,6 +413,7 @@ void KolvProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty ("pattern", getPattern().toString(), nullptr);
+    state.setProperty ("preset", currentPreset.load(), nullptr);
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -397,6 +429,7 @@ void KolvProcessor::setStateInformation (const void* data, int sizeInBytes)
                 const auto p = kolv::SeqPattern::fromString (tree["pattern"].toString());
                 editPattern ([&p] (kolv::SeqPattern& x) { x = p; });
             }
+            currentPreset.store (tree.hasProperty ("preset") ? (int) tree["preset"] : -1);
             apvts.replaceState (tree);
         }
 }

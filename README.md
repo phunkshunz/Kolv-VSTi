@@ -6,7 +6,7 @@ Hypnotisk, loopad och mörk techno, i gränslandet mellan Plastikman, den svensk
 
 Ett plugin från **MASKINHALLEN**. Klicka på loggan uppe till vänster för att läsa om båtvarvet Docklands.
 
-> **Status: steg 3 av 8 klart.** Motorn, sekvensern, åtta euklidiska banor och STÖK är klara. Idémotorn, live-funktionerna och den riktiga layouten byggs i nästa steg.
+> **Status: steg 3 av 8 klart, plus 100 presets.** Motorn, sekvensern, åtta euklidiska banor, STÖK och presets är klara. KOLV startar och stoppar med Bitwig. Idémotorn, live-funktionerna och den riktiga layouten byggs i nästa steg.
 
 ## Ladda ner
 
@@ -26,7 +26,24 @@ Starta om Bitwig, eller tryck **Rescan** under Settings › Locations › Plug-i
 
 ## Så funkar den
 
-**Starta:** tryck **SPELA** uppe till höger. Sekvensern följer DAW:ens tempo och position, annars ratten TEMPO.
+**Starta:** tryck **play i Bitwig**. KOLV startar och stoppar med DAW:en och följer dess tempo och position. Knappen **SEKVENSER** uppe till höger är på från start. Stänger du av den kan du spela KOLV själv med MIDI. Under preset-rutan står det om KOLV spelar eller väntar på play.
+
+I den fristående appen (KOLV.app) heter knappen **SPELA** och startar KOLV på egen klocka, med ratten TEMPO.
+
+**Presets:** 100 stycken i tio grupper. Välj i rutan uppe i mitten, eller bläddra med ◀ ▶. De syns också i Bitwigs preset-lista. Alla är volymjusterade så att de låter ungefär lika starkt.
+
+| Grupp | Stil |
+|---|---|
+| HYPNOS | utdraget, minimalt, Plastikman-andning |
+| MINUS-KYLA | krispigt, kort och kallt |
+| SVENSK LOOP | funkiga loopar, swing och oktavhopp |
+| MÖRKER | tunga, rullande, mörka basar |
+| ACID | resonans, slides och accenter |
+| SKEV | skeva takter, pendel och slump, polyrytm |
+| KROSS & GRUS | lo-fi, distat och industriellt |
+| DUB & EKO | dub-techno med långa ekon |
+| HARDGROOVE | korta, hårda stabs med ratchets |
+| KNAS | FM, veck och banor som knuffar på varandra |
 
 **Transponera:** när sekvensern går flyttar en tangent hela mönstret. C3 = ingen ändring.
 
@@ -126,7 +143,7 @@ Alltid på. En limiter i slutet som gör att KOLV aldrig kan skena eller skära 
 5. Minnet och live: SPÅR, FÅNGA, SCENER, AUTOPILOT, TÄNDNING och DRAMATURGI
 6. Lyssna och reagera: ÖRAT (sidechain) och GROOVE-TJUVEN
 7. Layouten: kolven, varvräknaren och glöden
-8. 50 presets, demo till hemsidan och MASKINHALLEN-NÄTET
+8. Demo till hemsidan och MASKINHALLEN-NÄTET (100 presets ✔ klart redan)
 
 ## Bygga själv
 

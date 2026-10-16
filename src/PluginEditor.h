@@ -46,6 +46,14 @@ private:
     juce::Rectangle<int> bottomArea, seqCtrlArea;
     juce::ComboBox filterType;
     juce::TextButton loopButton;
+
+    // presets och status för Bitwigs play/stopp
+    juce::ComboBox presetBox;
+    juce::TextButton prevPreset, nextPreset;
+    juce::Rectangle<int> statusArea;
+    int shownPreset = -2, shownStatus = -1;
+    void stepPreset (int delta);
+    int statusCode() const;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> filterAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> loopAtt;
 

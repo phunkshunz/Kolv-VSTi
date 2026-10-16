@@ -32,7 +32,31 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
     filterAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (s, "filter", filterType);
     addAndMakeVisible (filterType);
 
-    loopButton.setButtonText ("SPELA");
+    loopButton.setButtonText (proc.followsHost() ? "SEKVENSER" : "SPELA");
+    loopButton.setTooltip (proc.followsHost() ? juce::String::fromUTF8 ("På: sekvensern spelar när du trycker play i DAW:en. Av: spela själv med MIDI.")
+                                              : juce::String::fromUTF8 ("Startar och stoppar sekvensern."));
+
+    // PRESETS: grupper med rubriker, ◀ ▶ bläddrar
+    {
+        const auto& list = kolv::factoryPresets();
+        juce::String lastGroup;
+        for (int i = 0; i < (int) list.size(); ++i)
+        {
+            if (list[(size_t) i].group != lastGroup) { presetBox.addSectionHeading (list[(size_t) i].group); lastGroup = list[(size_t) i].group; }
+            presetBox.addItem (list[(size_t) i].name, i + 1);
+        }
+        presetBox.setTextWhenNothingSelected (juce::String::fromUTF8 ("Välj preset…"));
+        if (const int cp = proc.currentPreset.load(); cp >= 0) presetBox.setSelectedId (cp + 1, juce::dontSendNotification);
+        shownPreset = proc.currentPreset.load();
+        presetBox.onChange = [this] { const int id = presetBox.getSelectedId(); if (id > 0) proc.loadPreset (id - 1); };
+        addAndMakeVisible (presetBox);
+        prevPreset.setButtonText (juce::String::fromUTF8 ("◀"));
+        nextPreset.setButtonText (juce::String::fromUTF8 ("▶"));
+        prevPreset.onClick = [this] { stepPreset (-1); };
+        nextPreset.onClick = [this] { stepPreset (1); };
+        addAndMakeVisible (prevPreset);
+        addAndMakeVisible (nextPreset);
+    }
     loopButton.setClickingTogglesState (true);
     loopAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (s, "loop", loopButton);
     addAndMakeVisible (loopButton);
@@ -109,6 +133,18 @@ void KolvEditor::paint (juce::Graphics& g)
     g.setColour (muted);
     g.setFont (juce::FontOptions (10.0f));
     g.drawText (juce::String::fromUTF8 ("TECHNO-MASKIN · MASKINHALLEN"), logo, juce::Justification::topLeft);
+
+    // status: spelar med Bitwig, väntar på play, eller av
+    {
+        static const char* txt[] = { "sekvensern av  ·  spela med MIDI", "väntar på play i DAW:en", "spelar" };
+        const int sc = statusCode();
+        g.setColour (sc == 2 ? sodium : muted);
+        g.setFont (juce::FontOptions (10.5f, sc == 2 ? juce::Font::bold : juce::Font::plain));
+        juce::String t = juce::String::fromUTF8 (txt[sc]);
+        if (sc == 2) t = juce::String::fromUTF8 ("▶ ") + t + (proc.followsHost() ? juce::String::fromUTF8 ("  ·  följer DAW:ens play/stopp") : juce::String());
+        else if (sc == 1) t = juce::String::fromUTF8 ("■ ") + t;
+        g.drawText (t, statusArea, juce::Justification::centredLeft);
+    }
 
     // SÄKERHETSVENTIL: lyser när den tar i
     {
@@ -209,6 +245,17 @@ void KolvEditor::resized()
     h.removeFromRight (8);
     bpm.setBounds (h.removeFromRight (64).withTrimmedTop (-6).withTrimmedBottom (-6));
 
+    // preset-raden mellan loggan och tempot
+    h.removeFromLeft (200 + 20);
+    h.removeFromRight (16);
+    auto pr = h.withHeight (28);
+    prevPreset.setBounds (pr.removeFromLeft (28));
+    pr.removeFromLeft (4);
+    nextPreset.setBounds (pr.removeFromRight (28));
+    pr.removeFromRight (4);
+    presetBox.setBounds (pr);
+    statusArea = h.withTrimmedTop (32).withHeight (16);
+
     r.reduce (12, 0);
     r.removeFromBottom (12);
     // panelerna upptill är kompakta, så att sekvensern nedtill får plats
@@ -303,8 +350,31 @@ void KolvEditor::resized()
     about.setBounds (getLocalBounds());
 }
 
+int KolvEditor::statusCode() const
+{
+    if (! proc.isArmed()) return 0;
+    if (! proc.followsHost()) return proc.isRunning() ? 2 : 0;
+    return proc.isRunning() ? 2 : 1;
+}
+
+void KolvEditor::stepPreset (int delta)
+{
+    const int n = (int) kolv::factoryPresets().size();
+    const int cur = proc.currentPreset.load();
+    const int next = cur < 0 ? (delta > 0 ? 0 : n - 1) : (cur + delta + n) % n;
+    proc.loadPreset (next);
+}
+
 void KolvEditor::timerCallback()
 {
+    // preset-namnet och statusraden följer processorn (också när Bitwig byter preset)
+    if (const int cp = proc.currentPreset.load(); cp != shownPreset)
+    {
+        shownPreset = cp;
+        presetBox.setSelectedId (cp >= 0 ? cp + 1 : 0, juce::dontSendNotification);
+    }
+    if (const int sc = statusCode(); sc != shownStatus) { shownStatus = sc; repaint (statusArea); }
+
     // hämta senaste vågformen, letar upp en nollgenomgång så att bilden står still
     const int end = proc.scopePos.load();
     const int N = KolvProcessor::kScope;

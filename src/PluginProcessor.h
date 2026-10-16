@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Engine.h"
 #include "Sequencer.h"
+#include "Presets.h"
 
 // KOLV: techno-maskin från MASKINHALLEN.
 // Steg 1: motorn. Steg 2: sekvensern och euklidiska banor.
@@ -27,10 +28,15 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 4.0; }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return {}; }
+    // 100 presets, syns också i Bitwigs preset-lista
+    int getNumPrograms() override { return (int) kolv::factoryPresets().size(); }
+    int getCurrentProgram() override { return juce::jmax (0, currentPreset.load()); }
+    void setCurrentProgram (int index) override { loadPreset (index); }
+    const juce::String getProgramName (int index) override
+    {
+        const auto& list = kolv::factoryPresets();
+        return juce::isPositiveAndBelow (index, (int) list.size()) ? list[(size_t) index].group + " - " + list[(size_t) index].name : juce::String();
+    }
     void changeProgramName (int, const juce::String&) override {}
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -49,6 +55,13 @@ public:
 
     kolv::Sequencer sequencer;
     bool isRunning() const { return running.load(); }
+
+    // Följer Bitwigs play/stopp. I den fristående appen går den på egen klocka.
+    bool followsHost() const { return wrapperType != wrapperType_Standalone; }
+    bool isArmed() const { return pLoop->load() > 0.5f; }
+
+    void loadPreset (int index);
+    std::atomic<int> currentPreset { -1 };
 
     static juce::String laneId (int lane, const char* name) { return "e" + juce::String (lane + 1) + "_" + name; }
 
