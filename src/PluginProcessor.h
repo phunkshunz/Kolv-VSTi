@@ -5,7 +5,9 @@
 #include "Sequencer.h"
 
 // KOLV: techno-maskin från MASKINHALLEN.
-// Steg 1: motorn. Steg 2: sekvensern (polymeter, accent, slide, filter-lås) och fyra euklidiska banor.
+// Steg 1: motorn. Steg 2: sekvensern och euklidiska banor.
+// Steg 3 (STÖK): egen takt och riktning per rad, chans, ratchet, glapp, åtta banor med egen takt,
+// VECK, SKEV, FM, KROSS, EKO och SLAG.
 class KolvProcessor : public juce::AudioProcessor
 {
 public:
@@ -23,7 +25,7 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 2.0; }
+    double getTailLengthSeconds() const override { return 4.0; }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -59,19 +61,22 @@ public:
     std::atomic<int> scopePos { 0 };
 
 private:
-    kolv::EngineParams readParams() const;
+    kolv::EngineParams readParams (double bpm) const;
+    void applyEvent (const kolv::SeqEvent& e);
 
     kolv::Engine engine;
+    kolv::SafetyValve valve;
     mutable juce::SpinLock patternLock;
     kolv::SeqPattern pattern = kolv::SeqPattern::acidDefault(), audioPattern = pattern;
+    std::array<kolv::SeqEvent, kolv::Sequencer::kMaxEvents> events {};
     std::atomic<bool> running { false };
     std::array<int, 16> heldKeys {};
     int numHeldKeys = 0;
     int transpose = 0;
     double sr = 44100.0;
-    double internalBpm = 128.0;
     bool wasLooping = false;
-    std::vector<float> mono;
+    float pumpEnv = 0.0f;
+    double lastBeat = -1.0;
 
     std::atomic<float>* pMorph = nullptr; std::atomic<float>* pOct = nullptr;
     std::atomic<float>* pOsc2 = nullptr; std::atomic<float>* pOsc2Semi = nullptr; std::atomic<float>* pOsc2Fine = nullptr;
@@ -82,8 +87,14 @@ private:
     std::atomic<float>* pGlide = nullptr; std::atomic<float>* pOlja = nullptr; std::atomic<float>* pRost = nullptr;
     std::atomic<float>* pVol = nullptr; std::atomic<float>* pLoop = nullptr; std::atomic<float>* pBpm = nullptr;
     std::atomic<float>* pRoot = nullptr; std::atomic<float>* pGate = nullptr; std::atomic<float>* pSwing = nullptr;
+    std::atomic<float>* pGlapp = nullptr;
+    std::atomic<float>* pVeck = nullptr; std::atomic<float>* pSkev = nullptr; std::atomic<float>* pFm = nullptr;
+    std::atomic<float>* pBits = nullptr; std::atomic<float>* pDecim = nullptr;
+    std::atomic<float>* pEkoTid = nullptr; std::atomic<float>* pEkoFb = nullptr; std::atomic<float>* pEkoTon = nullptr;
+    std::atomic<float>* pEkoWob = nullptr; std::atomic<float>* pEkoSend = nullptr; std::atomic<float>* pEkoLvl = nullptr;
+    std::atomic<float>* pSlag = nullptr; std::atomic<float>* pSlagRel = nullptr;
     struct LaneParams { std::atomic<float>* target; std::atomic<float>* steps; std::atomic<float>* hits;
-                        std::atomic<float>* rot; std::atomic<float>* depth; std::atomic<float>* decay; };
+                        std::atomic<float>* rot; std::atomic<float>* depth; std::atomic<float>* decay; std::atomic<float>* rate; };
     std::array<LaneParams, kolv::kEuclid> lanePs {};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KolvProcessor)

@@ -1,12 +1,12 @@
 # KOLV
 
-Techno-maskin som VST3 och AU för macOS. Windows-versionen kommer senare. Syskon till [BETONG](https://github.com/phunkshunz/Betong-VSTi), [ARMERING](https://github.com/phunkshunz/Armering-VSTi) och FUKT.
+Techno-maskin som VST3 och AU för macOS, i stereo. Windows-versionen kommer senare. Syskon till [BETONG](https://github.com/phunkshunz/Betong-VSTi), [ARMERING](https://github.com/phunkshunz/Armering-VSTi) och FUKT.
 
 Hypnotisk, loopad och mörk techno, i gränslandet mellan Plastikman, den svenska loop-techno-vågen och Dubfire. En kolv gör samma slag om och om igen, och kraften bygger på trycket.
 
 Ett plugin från **MASKINHALLEN**. Klicka på loggan uppe till vänster för att läsa om båtvarvet Docklands.
 
-> **Status: steg 2 av 8 klart.** Motorn, sekvensern och de euklidiska banorna är klara. Rörelsen, idémotorn, live-funktionerna och den riktiga layouten byggs i nästa steg.
+> **Status: steg 3 av 8 klart.** Motorn, sekvensern, åtta euklidiska banor och STÖK är klara. Idémotorn, live-funktionerna och den riktiga layouten byggs i nästa steg.
 
 ## Ladda ner
 
@@ -59,26 +59,54 @@ Starta om Bitwig, eller tryck **Rescan** under Settings › Locations › Plug-i
 - **VOLYM.**
 
 ### SEKVENSER (flik)
-Fyra rader, och **varje rad har sin egen längd**. Ändra längden med ◀ ▶, eller klicka på ett grått steg för att förlänga raden dit. När raderna har olika längd glider de mot varandra, så mönstret upprepar sig nästan aldrig. Grundmönstret har till exempel toner på 16 steg, accenter på 13 och slides på 7.
+Sex rader, och **varje rad har egen längd, egen takt och egen riktning**. Raderna glider mot varandra, så mönstret upprepar sig nästan aldrig. Grundmönstret går på 16, 13, 7, 16, 11 och 9 steg.
 
-- **TON:** klicka för av/på. Dra upp eller ner för att byta ton (-12 till +24 halvtoner). Högerklick ger grundtonen igen.
+Till vänster om varje rad:
+- **◀ längd ▶:** 1–32 steg. Du kan också klicka på ett grått steg för att förlänga raden dit.
+- **Takt:** klicka för att byta: 1/32, 1/16, 1/8, 1/4, 1/16T, 1/8T, 3/16, 5/16 och 5-del. Högerklick ger 1/16 igen.
+- **Riktning:** klicka för att byta: → framåt, ← bakåt, ↔ pendel och ? slump. Högerklick ger framåt igen.
+
+Raderna:
+- **TON:** klicka för av/på. Dra upp eller ner för att byta ton (-12 till +24). Högerklick ger grundtonen.
 - **ACCENT:** klicka för av/på. Dra i sidled för att måla.
 - **SLIDE:** tonen glider in i nästa steg.
 - **FILTER-LÅS:** dra upp eller ner för att öppna eller stänga filtret på just det steget. Högerklick nollar.
-- **GRUNDTON, GATE** (hur länge tonerna ligger) och **SWING**.
-- **NOLLSTÄLL:** tillbaka till grundmönstret.
+- **CHANS:** dra upp eller ner för hur ofta steget spelar. Högerklick = alltid.
+- **RATCHET:** klicka för 1, 2, 3 eller 4 snabba slag på steget.
 
-### EUKLIDISKA BANOR (flik)
-Fyra banor som modulerar ljudet i sin egen rytm, helt oberoende av tonerna. Noterna går i en rytm, banorna i andra, och tillsammans blir det något nytt.
+Tre rattar till vänster:
+- **GATE:** hur länge tonerna ligger.
+- **SWING.**
+- **GLAPP:** mekaniskt glapp. Tonerna hamnar lite sent, olika mycket varje gång, men aldrig före takten.
 
-- **MÅL:** Cutoff, Resonans, ROST, Decay eller Accent.
-- **STEG:** banans längd, 1–32.
-- **SLAG:** hur många slag som sprids ut så jämnt som möjligt. 5 av 16 eller 4 av 13 är klassiska techno-rytmer.
-- **ROTERA:** flyttar mönstret.
-- **DJUP:** hur mycket. Minus vänder riktningen, till exempel stänger filtret i stället för att öppna.
+**NOLLSTÄLL** ger grundmönstret igen.
+
+### BANOR 1–4 och BANOR 5–8 (flikar)
+Åtta euklidiska banor som modulerar ljudet i sin egen rytm, helt oberoende av tonerna.
+
+- **MÅL:**
+  - **Cutoff, Resonans, ROST, Decay och Accent.**
+  - **Ton:** tonhöjden hoppar, som en zap.
+  - **Eko:** kastar enstaka slag in i ekot.
+  - **Kross:** lo-fi på slagen.
+  - **Veck:** viker vågen på slagen.
+  - **Hacka:** hackar volymen.
+  - **Rotera nästa:** varje slag vrider nästa banas mönster ett steg. Banorna knuffar på varandra, så rytmen förändras hela tiden.
+- **Takt:** egen takt per bana, till exempel 1/16T mot 5/16. Det ger polyrytm på riktigt.
+- **STEG, SLAG och ROTERA:** själva rytmen. 5 av 16 eller 4 av 13 är klassiska techno-rytmer.
+- **DJUP:** hur mycket. Minus vänder riktningen.
 - **DECAY:** hur länge varje puls ringer.
 
 Cirkeln visar rytmen och var banan är just nu.
+
+### STÖK (flik)
+- **SKEV:**
+  - **VECK** viker vågen, som en wavefolder.
+  - **SKEV** böjer fasen, som en gammal Casio CZ.
+  - **FM** låter osc 2 skaka osc 1.
+- **KROSS:** **BITAR** tar bort upplösning och **DECIMERA** sänker samplerate. Det ger grus som en gammal sampler.
+- **EKO:** ping-pong dub-eko i takt. Rattarna är tid, SÄNDNING, ÅTERKOPPLING, TON, WOBBLE och NIVÅ.
+- **SLAG:** pumpar ner ljudet på varje fjärdedel, som en kick som trycker undan basen.
 
 ### SÄKERHETSVENTIL
 Alltid på. En limiter i slutet som gör att KOLV aldrig kan skena eller skära sönder öronen, hur hårt du än kör. Lampan lyser när den tar i.
@@ -92,7 +120,8 @@ Alltid på. En limiter i slutet som gör att KOLV aldrig kan skena eller skära 
 ## Byggplan
 1. **Motorn** ✔
 2. **Sekvensern och euklidiska banor** ✔
-3. Rörelsen: VARVTAL, SLAG, LFO:er, A/B-MORF, FASDRIFT, GLAPP och euklidiskt eko
+3. **STÖK:** takt och riktning per rad, CHANS, RATCHET, GLAPP, 8 banor med nya mål, SKEV, KROSS, EKO och SLAG ✔
+3b. Rörelsen: VARVTAL, LFO:er, A/B-MORF och FASDRIFT
 4. Idémotorn: KASTA, tärningar, LÅS, GNISTA, RIKTNING, GRAVITATION och UTMATTNING
 5. Minnet och live: SPÅR, FÅNGA, SCENER, AUTOPILOT, TÄNDNING och DRAMATURGI
 6. Lyssna och reagera: ÖRAT (sidechain) och GROOVE-TJUVEN

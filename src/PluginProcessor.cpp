@@ -36,6 +36,16 @@ juce::String formatValue (Unit u, float v)
     return String (v, 2);
 }
 
+const juce::StringArray kEchoTimes { "1/16", "1/8", "3/16", "1/8T", "5/16", "1/4", "3/8", "1/2" };
+constexpr double kEchoBeats[] = { 0.25, 0.5, 0.75, 1.0 / 3.0, 1.25, 1.0, 1.5, 2.0 };
+
+juce::StringArray rateNames()
+{
+    juce::StringArray s;
+    for (int r = 0; r < kolv::kNumRates; ++r) s.add (kolv::rateName (r));
+    return s;
+}
+
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 {
     using namespace juce;
@@ -47,6 +57,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                          .withValueFromStringFunction ([] (const String& t) { return t.retainCharacters ("-0123456789.").getFloatValue(); });
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, r, def, attrs));
     };
+    auto c = [&] (const String& id, const String& name, const StringArray& choices, int def)
+    { layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id, 1 }, name, choices, def)); };
 
     // RÖST
     f ("morph", u8 ("Vågform"), { 0.0f, 1.0f }, 0.0f, Unit::Morph);
@@ -56,8 +68,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     f ("osc2fine", "Osc 2 fin", { 0.0f, 50.0f }, 7.0f, Unit::Cent);
     f ("sub", "Sub", { 0.0f, 1.0f }, 0.35f);
     // FILTER
-    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "filter", 1 }, "Filtertyp",
-                                                         StringArray { "Ladder 24", "Acid 18", "Mjuk 12" }, 1));
+    c ("filter", "Filtertyp", { "Ladder 24", "Acid 18", "Mjuk 12" }, 1);
     f ("cut", "Cutoff", freqRange (30.0f, 16000.0f), 420.0f, Unit::Hz);
     f ("reso", "Resonans", { 0.0f, 1.0f }, 0.55f);
     f ("env", "Env-mod", { 0.0f, 1.0f }, 0.55f);
@@ -76,21 +87,40 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     // SEKVENSER
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "loop", 1 }, "Spela", false));
     f ("bpm", "Internt tempo", { 60.0f, 200.0f, 0.1f }, 128.0f, Unit::Bpm);
-    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "root", 1 }, "Grundton",
-                                                         StringArray { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 9));
+    c ("root", "Grundton", { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 9);
     f ("gate", "Gate", { 0.1f, 0.95f }, 0.55f);
     f ("swing", "Swing", { 0.0f, 1.0f }, 0.15f, Unit::Swing);
+    f ("glapp", "Glapp", { 0.0f, 1.0f }, 0.0f);
+    // STÖK
+    f ("veck", "VECK", { 0.0f, 1.0f }, 0.0f);
+    f ("skev", "SKEV", { 0.0f, 1.0f }, 0.0f);
+    f ("fm", "FM", { 0.0f, 1.0f }, 0.0f);
+    f ("bits", "Kross bitar", { 0.0f, 1.0f }, 0.0f);
+    f ("decim", "Kross decimering", { 0.0f, 1.0f }, 0.0f);
+    // EKO
+    c ("ekotid", "Eko-tid", kEchoTimes, 2);
+    f ("ekofb", u8 ("Eko-återkoppling"), { 0.0f, 0.95f }, 0.55f);
+    f ("ekoton", "Eko-ton", { 0.0f, 1.0f }, 0.45f);
+    f ("ekowob", "Eko-wobble", { 0.0f, 1.0f }, 0.25f);
+    f ("ekosend", u8 ("Eko-sändning"), { 0.0f, 1.0f }, 0.0f);
+    f ("ekolvl", u8 ("Eko-nivå"), { 0.0f, 1.0f }, 0.6f);
+    // SLAG
+    f ("slag", "SLAG", { 0.0f, 1.0f }, 0.0f);
+    f ("slagrel", u8 ("Slag-släpp"), freqRange (40.0f, 600.0f), 180.0f, Unit::Ms);
 
     // EUKLIDISKA BANOR
-    struct LaneDef { int target, steps, hits; float depth, decay; };
-    const LaneDef defs[kolv::kEuclid] = { { 1, 16, 5, 0.45f, 140.0f }, { 2, 13, 4, 0.35f, 260.0f },
-                                           { 0, 7, 3, 0.5f, 120.0f }, { 0, 9, 2, 0.6f, 400.0f } };
+    struct LaneDef { int target, steps, hits, rate; float depth, decay; };
+    const LaneDef defs[kolv::kEuclid] = {
+        { kolv::LaneCutoff, 16, 5, 1, 0.45f, 140.0f }, { kolv::LaneReso, 13, 4, 1, 0.35f, 260.0f },
+        { kolv::LaneOff, 7, 3, 1, 0.5f, 120.0f },      { kolv::LaneOff, 9, 2, 1, 0.6f, 400.0f },
+        { kolv::LaneOff, 5, 2, 4, 0.4f, 90.0f },       { kolv::LaneOff, 11, 3, 0, 0.5f, 60.0f },
+        { kolv::LaneOff, 12, 5, 7, 0.5f, 300.0f },     { kolv::LaneOff, 3, 1, 2, 0.5f, 200.0f } };
     for (int l = 0; l < kolv::kEuclid; ++l)
     {
         const String n = "Bana " + String (l + 1) + " ";
         auto id = [l] (const char* x) { return KolvProcessor::laneId (l, x); };
-        layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id ("tgt"), 1 }, n + u8 ("mål"),
-                                                             StringArray { "Av", "Cutoff", "Resonans", "ROST", "Decay", "Accent" }, defs[l].target));
+        c (id ("tgt"), n + u8 ("mål"), kolv::laneTargetNames(), defs[l].target);
+        c (id ("rate"), n + "takt", rateNames(), defs[l].rate);
         f (id ("steps"), n + "steg", { 1.0f, 32.0f, 1.0f }, (float) defs[l].steps, Unit::Int);
         f (id ("hits"), n + "slag", { 0.0f, 32.0f, 1.0f }, (float) defs[l].hits, Unit::Int);
         f (id ("rot"), n + "rotation", { 0.0f, 31.0f, 1.0f }, 0.0f, Unit::Int);
@@ -106,27 +136,30 @@ KolvProcessor::KolvProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "KOLV", createLayout())
 {
-    auto get = [this] (const char* id) { return apvts.getRawParameterValue (id); };
+    auto get = [this] (const juce::String& id) { return apvts.getRawParameterValue (id); };
     pMorph = get ("morph"); pOct = get ("oct"); pOsc2 = get ("osc2"); pOsc2Semi = get ("osc2semi"); pOsc2Fine = get ("osc2fine");
     pSub = get ("sub"); pFilter = get ("filter"); pCut = get ("cut"); pReso = get ("reso"); pEnv = get ("env");
     pFDec = get ("fdec"); pAcc = get ("acc"); pKey = get ("key"); pFDrv = get ("fdrv"); pADec = get ("adec");
     pRel = get ("rel"); pGlide = get ("glide"); pOlja = get ("olja"); pRost = get ("rost"); pVol = get ("vol");
     pLoop = get ("loop"); pBpm = get ("bpm");
-    pRoot = get ("root"); pGate = get ("gate"); pSwing = get ("swing");
+    pRoot = get ("root"); pGate = get ("gate"); pSwing = get ("swing"); pGlapp = get ("glapp");
+    pVeck = get ("veck"); pSkev = get ("skev"); pFm = get ("fm"); pBits = get ("bits"); pDecim = get ("decim");
+    pEkoTid = get ("ekotid"); pEkoFb = get ("ekofb"); pEkoTon = get ("ekoton"); pEkoWob = get ("ekowob");
+    pEkoSend = get ("ekosend"); pEkoLvl = get ("ekolvl");
+    pSlag = get ("slag"); pSlagRel = get ("slagrel");
     for (int l = 0; l < kolv::kEuclid; ++l)
     {
-        auto lg = [&] (const char* x) { return get (laneId (l, x).toRawUTF8()); };
-        lanePs[(size_t) l] = { lg ("tgt"), lg ("steps"), lg ("hits"), lg ("rot"), lg ("depth"), lg ("dec") };
+        auto lg = [&] (const char* x) { return get (laneId (l, x)); };
+        lanePs[(size_t) l] = { lg ("tgt"), lg ("steps"), lg ("hits"), lg ("rot"), lg ("depth"), lg ("dec"), lg ("rate") };
     }
 }
 
 bool KolvProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-    const auto out = layouts.getMainOutputChannelSet();
-    return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
+    return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
 }
 
-kolv::EngineParams KolvProcessor::readParams() const
+kolv::EngineParams KolvProcessor::readParams (double bpm) const
 {
     kolv::EngineParams p;
     p.morph = pMorph->load();
@@ -149,34 +182,59 @@ kolv::EngineParams KolvProcessor::readParams() const
     p.olja = pOlja->load();
     p.rost = pRost->load();
     p.volumeDb = pVol->load();
+    p.veck = pVeck->load();
+    p.skev = pSkev->load();
+    p.fm = pFm->load();
+    p.bits = pBits->load();
+    p.decim = pDecim->load();
+    const int et = juce::jlimit (0, kEchoTimes.size() - 1, juce::roundToInt (pEkoTid->load()));
+    p.echoSec = (float) (kEchoBeats[et] * 60.0 / juce::jlimit (40.0, 300.0, bpm));
+    p.echoFb = pEkoFb->load();
+    p.echoTone = pEkoTon->load();
+    p.echoWobble = pEkoWob->load();
+    p.echoSend = pEkoSend->load();
+    p.echoLevel = pEkoLvl->load();
     return p;
 }
 
 void KolvProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     sr = sampleRate;
-    mono.assign ((size_t) samplesPerBlock, 0.0f);
-    engine.setParams (readParams());
+    engine.setParams (readParams (pBpm->load()));
     engine.prepare (sampleRate, samplesPerBlock);
+    valve.prepare (sampleRate);
     sequencer.reset();
     wasLooping = false;
     numHeldKeys = 0;
     transpose = 0;
-    setLatencySamples (engine.getLatency());
+    pumpEnv = 0.0f;
+    lastBeat = -1.0;
+    setLatencySamples (engine.getLatency() + valve.getLatency());
+}
+
+void KolvProcessor::applyEvent (const kolv::SeqEvent& e)
+{
+    switch (e.kind)
+    {
+        case kolv::SeqEvent::NoteOn:  engine.trigger (e.note, e.accent, e.tie, e.accent ? 1.0f : 0.8f, e.lock); break;
+        case kolv::SeqEvent::NoteOff: engine.release(); break;
+        case kolv::SeqEvent::LaneHit: engine.laneHit (e.lane); break;
+    }
 }
 
 void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
-    if (n == 0) return;
-    if ((int) mono.size() < n)
+    if (n == 0 || buffer.getNumChannels() < 2) { buffer.clear(); return; }
+    const int maxN = getBlockSize() > 0 ? getBlockSize() : n;
+    if (n > maxN)
     {
         // DAW:en skickade ett större block än utlovat: kör i bitar
         juce::AudioBuffer<float> part;
-        for (int start = 0; start < n; start += (int) mono.size())
+        for (int start = 0; start < n; start += maxN)
         {
-            const int len = juce::jmin ((int) mono.size(), n - start);
+            const int len = juce::jmin (maxN, n - start);
             part.setDataToReferTo (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), start, len);
             juce::MidiBuffer sub;
             for (const auto m : midi)
@@ -188,8 +246,6 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         return;
     }
 
-    engine.setParams (readParams());
-
     // var står DAW:en?
     double bpm = pBpm->load(), ppq = -1.0;
     if (auto* ph = getPlayHead())
@@ -199,6 +255,9 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             if (pos->getIsPlaying())
                 if (auto q = pos->getPpqPosition()) ppq = *q;
         }
+    bpm = juce::jlimit (40.0, 300.0, bpm);
+
+    engine.setParams (readParams (bpm));
 
     const bool looping = pLoop->load() > 0.5f;
     if (wasLooping && ! looping) engine.allNotesOff();
@@ -217,12 +276,14 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     {
         const auto& lp = lanePs[l];
         eu[l] = { juce::roundToInt (lp.target->load()), juce::roundToInt (lp.steps->load()),
-                  juce::roundToInt (lp.hits->load()), juce::roundToInt (lp.rot->load()) };
+                  juce::roundToInt (lp.hits->load()), juce::roundToInt (lp.rot->load()), juce::roundToInt (lp.rate->load()) };
         lanes[l] = { eu[l].target, lp.depth->load(), lp.decay->load() };
     }
     engine.setLanes (lanes);
 
-    // samla alla händelser (MIDI och PROVKÖR) och kör motorn fram till varje händelse
+    // takt-position vid blockets början (för SLAG)
+    const double beatStart = ppq >= 0.0 ? ppq : sequencer.position() / 4.0;
+
     int cursor = 0;
     auto advanceTo = [&] (int pos)
     {
@@ -262,38 +323,58 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
     if (looping)
     {
-        // MIDI före blockets första steg först, så att transponeringen gäller direkt
-        handleMidiUpTo (0);
-        sequencer.process (n, sr, juce::jlimit (40.0, 300.0, bpm), ppq, audioPattern, eu,
-                           36 + juce::roundToInt (pRoot->load()), transpose, pGate->load(), pSwing->load(),
-                           [&] (int off, auto fn)
-                           {
-                               handleMidiUpTo (off - 1);
-                               advanceTo (off);
-                               fn (engine);
-                           });
+        handleMidiUpTo (0); // transponeringen gäller direkt
+        const int count = sequencer.process (n, sr, bpm, ppq, audioPattern, eu,
+                                             36 + juce::roundToInt (pRoot->load()), transpose,
+                                             pGate->load(), pSwing->load(), pGlapp->load(), events);
+        for (int i = 0; i < count; ++i)
+        {
+            const auto& e = events[(size_t) i];
+            handleMidiUpTo (e.offset - 1);
+            advanceTo (e.offset);
+            applyEvent (e);
+        }
     }
 
     handleMidiUpTo (n);
     advanceTo (n);
 
-    const float red = engine.audio (mono.data(), n);
+    float* L = buffer.getWritePointer (0);
+    float* R = buffer.getWritePointer (1);
+    engine.audio (L, R, n);
+
+    // SLAG: pumpar ner ljudet på varje fjärdedel, som en sidechain från en kick
+    const float slag = pSlag->load();
+    if (slag > 0.001f)
+    {
+        const double beatsPerSample = bpm / 60.0 / sr;
+        const float relCoef = std::exp (-1.0f / (pSlagRel->load() * 0.001f * (float) sr * 0.35f));
+        for (int i = 0; i < n; ++i)
+        {
+            const double beat = beatStart + i * beatsPerSample;
+            if (std::floor (beat) != std::floor (lastBeat) || lastBeat < 0.0) pumpEnv = 1.0f;
+            lastBeat = beat;
+            const float g = 1.0f - slag * 0.9f * pumpEnv;
+            L[i] *= g; R[i] *= g;
+            pumpEnv *= relCoef;
+        }
+    }
+    else lastBeat = -1.0;
+
+    const float red = valve.process (L, R, n);
     valveReduction.store (juce::jmax (red, valveReduction.load() * 0.9f));
 
     float peak = 0.0f;
     int sp = scopePos.load();
     for (int i = 0; i < n; ++i)
     {
-        const float v = mono[(size_t) i];
-        peak = juce::jmax (peak, std::abs (v));
+        const float v = 0.5f * (L[i] + R[i]);
+        peak = juce::jmax (peak, std::abs (L[i]), std::abs (R[i]));
         scope[(size_t) sp] = v;
         if (++sp >= kScope) sp = 0;
     }
     scopePos.store (sp);
     level.store (juce::jmax (peak, level.load() * 0.85f));
-
-    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
-        buffer.copyFrom (ch, 0, mono.data(), n);
 }
 
 //==============================================================================

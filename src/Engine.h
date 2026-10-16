@@ -1,17 +1,19 @@
 #pragma once
 
 #include "Dsp.h"
+#include "Sequencer.h"
 #include <array>
 #include <memory>
 #include <vector>
 
 // KOLV: motorn. En monofonisk röst med två oscillatorer + sub, ladder-filter, accent, slide,
-// OLJA (analog drift), ROST (distorsion) och SÄKERHETSVENTIL.
+// OLJA (analog drift), ROST (distorsion) och STÖK: VECK, SKEV, FM, KROSS och EKO.
 //
 // Två pass per block:
-//  1. Styrpasset (vanlig samplerate) räknar tonhöjd, cutoff och volym sample för sample,
-//     så att noter och slides hamnar exakt rätt.
+//  1. Styrpasset (vanlig samplerate) räknar tonhöjd, cutoff, volym och alla moduleringar
+//     sample för sample, så att noter och banornas slag hamnar exakt rätt.
 //  2. Ljudpasset kör oscillatorer, filter och distorsion i 4x oversampling.
+// SÄKERHETSVENTILEN sitter efter motorn, i processorn.
 namespace kolv
 {
 struct EngineParams
@@ -36,17 +38,32 @@ struct EngineParams
     float olja = 0.25f;
     float rost = 0.2f;
     float volumeDb = 0.0f;
+    // STÖK
+    float veck = 0.0f;        // wavefolder
+    float skev = 0.0f;        // fasskevning
+    float fm = 0.0f;          // osc 2 -> osc 1
+    float bits = 0.0f;        // KROSS: bitar
+    float decim = 0.0f;       // KROSS: decimering
+    // EKO
+    float echoSec = 0.35f;
+    float echoFb = 0.5f;
+    float echoTone = 0.45f;
+    float echoWobble = 0.2f;
+    float echoSend = 0.0f;
+    float echoLevel = 0.6f;
 };
 
 class Engine
 {
 public:
+    static constexpr int kLanes = kEuclid;
+
     void prepare (double sampleRate, int maxBlock)
     {
         sr = sampleRate;
         os = std::make_unique<juce::dsp::Oversampling<float>> (1, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false);
         os->initProcessing ((size_t) maxBlock);
-        for (auto* v : { &aF1, &aF2, &aCut, &aAmp, &aK, &aMorph, &aOsc2, &aSub, &aDrv, &aRost })
+        for (auto* v : { &aF1, &aF2, &aCut, &aAmp, &aK, &aMorph, &aOsc2, &aSub, &aDrv, &aRost, &aVeck, &aSkev, &aFm, &aDecim, &aSend, &mono })
             v->assign ((size_t) maxBlock, 0.0f);
         aReset.assign ((size_t) maxBlock, 0);
 
@@ -55,8 +72,9 @@ public:
         dcBlock.setCutoff (8.0f, sr);
         rostTone.setCutoff (16000.0f, fs4);
         rostLow.setCutoff (110.0f, fs4);
-        valve.prepare (sr);
         filter.reset();
+        crusher.reset();
+        echo.prepare (sr);
 
         auto setSmooth = [this] (auto& s, float v, double t) { s.reset (sr, t); s.setCurrentAndTargetValue (v); };
         setSmooth (sCut, p.cutoff, 0.02);
@@ -69,13 +87,20 @@ public:
         setSmooth (sRost, p.rost, 0.03);
         setSmooth (sVol, juce::Decibels::decibelsToGain (p.volumeDb), 0.03);
         setSmooth (sKey, p.keytrack, 0.02);
+        setSmooth (sVeck, p.veck, 0.02);
+        setSmooth (sSkev, p.skev, 0.02);
+        setSmooth (sFm, p.fm, 0.02);
+        setSmooth (sBits, p.bits, 0.02);
+        setSmooth (sDecim, p.decim, 0.02);
+        setSmooth (sSend, p.echoSend, 0.02);
         prevCut = p.cutoff; prevAmp = 0.0f;
         ampStage = Idle; ampValue = 0.0f; fEnv = 0.0f; accTrig = accSm = 0.0f;
         numHeld = 0; gate = false;
+        laneEnv.fill (0.0f);
     }
 
-    // Total fördröjning (oversampling + ventilens förhandslyssning), rapporteras till DAW:en.
-    int getLatency() const { return (int) std::round (os->getLatencyInSamples()) + valve.getLatency(); }
+    // Fördröjning från oversamplingen, rapporteras till DAW:en (ventilen lägger till sin egen).
+    int getLatency() const { return (int) std::round (os->getLatencyInSamples()); }
 
     void setParams (const EngineParams& np)
     {
@@ -90,6 +115,12 @@ public:
         sRost.setTargetValue (p.rost);
         sVol.setTargetValue (juce::Decibels::decibelsToGain (p.volumeDb));
         sKey.setTargetValue (p.keytrack);
+        sVeck.setTargetValue (p.veck);
+        sSkev.setTargetValue (p.skev);
+        sFm.setTargetValue (p.fm);
+        sBits.setTargetValue (p.bits);
+        sDecim.setTargetValue (p.decim);
+        sSend.setTargetValue (p.echoSend);
     }
 
     //==============================================================================
@@ -112,7 +143,6 @@ public:
 
     void allNotesOff() { numHeld = 0; release(); }
 
-    // Sekvensern (och MIDI) använder dessa två.
     // lock01: filter-lås från sekvensern, -1..1 (= -3..+3 oktaver)
     void trigger (int note, bool accent, bool legato, float velocity01 = 0.85f, float lock01 = 0.0f)
     {
@@ -141,16 +171,14 @@ public:
 
     //==============================================================================
     // Euklidiska banor: varje slag ger en puls som klingar av och styr ett mål.
-    enum Target { TargetOff, TargetCutoff, TargetReso, TargetRost, TargetDecay, TargetAccent };
-    static constexpr int kLanes = 4;
-    struct Lane { int target = TargetOff; float depth = 0.5f; float decayMs = 200.0f; };
+    struct Lane { int target = LaneOff; float depth = 0.5f; float decayMs = 200.0f; };
 
     void setLanes (const std::array<Lane, kLanes>& l) { lanes = l; }
 
     void laneHit (int l)
     {
         const auto& ln = lanes[(size_t) l];
-        if (ln.target == TargetAccent)
+        if (ln.target == LaneAccent)
             accTrig = juce::jlimit (0.0f, 1.5f, accTrig + ln.depth); // pulsen laddar accenten
         else
             laneEnv[(size_t) l] = 1.0f;
@@ -177,8 +205,10 @@ public:
         std::array<float, kLanes> laneCoef {};
         for (size_t l = 0; l < (size_t) kLanes; ++l)
             laneCoef[l] = std::exp (std::log (0.01f) / (juce::jmax (0.01f, lanes[l].decayMs * 0.001f) * srF));
-        const float modSm = std::exp (-1.0f / (0.003f * srF)); // 3 ms utjämning, inga klick
+        const float modSm = std::exp (-1.0f / (0.003f * srF));   // 3 ms utjämning, inga klick
+        const float chopSm = std::exp (-1.0f / (0.0015f * srF));
         const float lockSm = std::exp (-1.0f / (0.006f * srF));
+        auto smooth = [] (float& state, float target, float c) { state = target + c * (state - target); return state; };
 
         for (int i = start; i < end; ++i)
         {
@@ -190,25 +220,24 @@ public:
                 case Release: ampValue *= relCoef; if (ampValue < 0.0001f) { ampValue = 0.0f; ampStage = Idle; } break;
                 case Idle:    break;
             }
+
             // euklidiska banor -> mål
-            float mCut = 0.0f, mReso = 0.0f, mRost = 0.0f, mDec = 0.0f;
+            float m[kNumLaneTargets] {};
             for (size_t l = 0; l < (size_t) kLanes; ++l)
             {
                 laneEnv[l] *= laneCoef[l];
-                const float v = laneEnv[l] * lanes[l].depth;
-                switch (lanes[l].target)
-                {
-                    case TargetCutoff: mCut += v * 3.0f; break;
-                    case TargetReso:   mReso += v * 0.6f; break;
-                    case TargetRost:   mRost += v; break;
-                    case TargetDecay:  mDec += v * 2.0f; break;
-                    default: break;
-                }
+                const int t = lanes[l].target;
+                if (t > LaneOff && t < kNumLaneTargets) m[t] += laneEnv[l] * lanes[l].depth;
             }
-            modCut  = mCut  + modSm * (modCut  - mCut);
-            modReso = mReso + modSm * (modReso - mReso);
-            modRost = mRost + modSm * (modRost - mRost);
-            modDec  = mDec  + modSm * (modDec  - mDec);
+            const float modCut  = smooth (mod[LaneCutoff], m[LaneCutoff] * 3.0f, modSm);
+            const float modReso = smooth (mod[LaneReso], m[LaneReso] * 0.6f, modSm);
+            const float modRost = smooth (mod[LaneRost], m[LaneRost], modSm);
+            const float modDec  = smooth (mod[LaneDecay], m[LaneDecay] * 2.0f, modSm);
+            const float modPit  = smooth (mod[LanePitch], m[LanePitch] * 12.0f, modSm);
+            const float modEcho = smooth (mod[LaneEcho], m[LaneEcho], modSm);
+            const float modCr   = smooth (mod[LaneCrush], m[LaneCrush], modSm);
+            const float modFold = smooth (mod[LaneFold], m[LaneFold], modSm);
+            const float modChop = smooth (mod[LaneChop], juce::jlimit (-1.0f, 1.0f, m[LaneChop]), chopSm);
             lockOct = lockTarget + lockSm * (lockOct - lockTarget);
 
             fEnv *= std::abs (modDec) > 0.001f
@@ -220,7 +249,7 @@ public:
             if (sliding) curPitch = targetPitch + glideCoef * (curPitch - targetPitch);
 
             const float d1 = drift1.next(), d2 = drift2.next(), dc = driftC.next();
-            const float pitch = curPitch + octShift + d1 * olja * 0.09f;   // max ±9 cent
+            const float pitch = curPitch + octShift + d1 * olja * 0.09f + modPit;   // OLJA: max ±9 cent
             const float f1 = 440.0f * std::exp2 ((pitch - 69.0f) / 12.0f);
             const float f2 = f1 * std::exp2 ((p.osc2Semi + p.osc2Fine * 0.01f + d2 * olja * 0.12f) / 12.0f);
 
@@ -233,26 +262,33 @@ public:
             const float cut = sCut.getNextValue() * std::exp2 (oct);
 
             const float accGain = noteAccent ? 1.0f + 0.45f * accAmt * juce::jmin (1.0f, accTrig * 2.0f + 0.4f) : 1.0f;
+            const float chop = 1.0f - std::abs (modChop); // HACKA: tystar på slaget
 
             const auto idx = (size_t) i;
             aF1[idx] = f1;
             aF2[idx] = f2;
             aCut[idx] = cut;
-            aAmp[idx] = ampValue * accGain * velGain;
+            aAmp[idx] = ampValue * accGain * velGain * juce::jlimit (0.0f, 1.0f, chop);
             aK[idx] = 4.15f * std::pow (juce::jlimit (0.0f, 1.0f, sReso.getNextValue() + modReso), 0.9f);
             aMorph[idx] = sMorph.getNextValue();
             aOsc2[idx] = sOsc2.getNextValue();
             aSub[idx] = sSub.getNextValue();
             aDrv[idx] = 0.6f + 3.4f * sDrv.getNextValue();
             aRost[idx] = juce::jlimit (0.0f, 1.0f, sRost.getNextValue() + modRost);
+            aVeck[idx] = juce::jlimit (0.0f, 1.0f, sVeck.getNextValue() + modFold);
+            aSkev[idx] = sSkev.getNextValue();
+            aFm[idx] = sFm.getNextValue();
+            aDecim[idx] = juce::jlimit (0.0f, 1.0f, sDecim.getNextValue() + modCr);
+            aSend[idx] = juce::jlimit (0.0f, 1.0f, sSend.getNextValue() + modEcho);
             aReset[idx] = pendingReset ? 1 : 0;
             pendingReset = false;
         }
     }
 
-    // Pass 2: ljud för hela blocket, mono. Returnerar hur mycket ventilen dämpade (0..1).
-    float audio (float* out, int n)
+    // Pass 2: ljud för hela blocket, stereo (före ventilen).
+    void audio (float* outL, float* outR, int n)
     {
+        float* out = mono.data();
         juce::FloatVectorOperations::clear (out, n);
         float* chans[] = { out };
         juce::dsp::AudioBlock<float> block (chans, 1, (size_t) n);
@@ -278,6 +314,7 @@ public:
             const float dt1 = aF1[idx] / fs4, dt2 = aF2[idx] / fs4;
             const float morph = aMorph[idx], o2 = aOsc2[idx], sl = aSub[idx], drv = aDrv[idx];
             const float k = aK[idx];
+            const float skew = aSkev[idx], fmAmt = aFm[idx], veck = aVeck[idx];
             const float norm = 0.62f / (1.0f + 0.6f * o2 + 0.4f * sl);
             const float rost = aRost[idx];
             const float rg = std::exp (rost * 2.64f);           // 1..14 gånger
@@ -293,10 +330,14 @@ public:
                 const float cut = prevCut + t * (aCut[idx] - prevCut);
                 const float amp = prevAmp + t * (aAmp[idx] - prevAmp);
 
-                float s = osc1.next (dt1, morph);
-                s += o2 * osc2.next (dt2, morph);
+                // osc 2 först, så att den kan FM-modulera osc 1
+                const float v2 = osc2.next (dt2, morph, skew);
+                const float dtFm = juce::jlimit (0.0f, 0.45f, dt1 * (1.0f + fmAmt * 3.0f * v2));
+                float s = osc1.next (fmAmt > 0.001f ? dtFm : dt1, morph, skew);
+                s += o2 * v2;
                 s += sl * sub.next (dt1 * 0.5f, 1.0f);
                 s *= norm;
+                s = fold (s * (1.0f + veck), veck);
 
                 float y = filter.process (s, cut, k, drv, mode, fs4) * amp;
 
@@ -315,9 +356,15 @@ public:
         os->processSamplesDown (block);
 
         for (int i = 0; i < n; ++i)
-            out[i] = dcBlock.hp (out[i]) * sVol.getNextValue();
+        {
+            float v = crusher.process (out[i], sBits.getNextValue(), aDecim[(size_t) i]);
+            v = dcBlock.hp (v) * sVol.getNextValue();
+            outL[i] = v;
+            outR[i] = v;
+            aSend[(size_t) i] *= v; // sändningen till EKO
+        }
 
-        return valve.process (out, n);
+        echo.process (aSend.data(), outL, outR, n, p.echoSec, p.echoFb, p.echoTone, p.echoWobble, p.echoLevel);
     }
 
     bool isSounding() const noexcept { return ampStage != Idle; }
@@ -338,17 +385,18 @@ private:
     std::unique_ptr<juce::dsp::Oversampling<float>> os;
 
     // styrsignaler, en per sample
-    std::vector<float> aF1, aF2, aCut, aAmp, aK, aMorph, aOsc2, aSub, aDrv, aRost;
+    std::vector<float> aF1, aF2, aCut, aAmp, aK, aMorph, aOsc2, aSub, aDrv, aRost, aVeck, aSkev, aFm, aDecim, aSend, mono;
     std::vector<char> aReset;
 
     Osc osc1, osc2, sub;
     Ladder filter;
     Drift drift1, drift2, driftC;
     OnePole dcBlock, rostTone, rostLow;
-    SafetyValve valve;
+    Crusher crusher;
+    DubDelay echo;
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> sCut;
-    juce::SmoothedValue<float> sReso, sEnv, sMorph, sOsc2, sSub, sDrv, sRost, sVol, sKey;
+    juce::SmoothedValue<float> sReso, sEnv, sMorph, sOsc2, sSub, sDrv, sRost, sVol, sKey, sVeck, sSkev, sFm, sBits, sDecim, sSend;
 
     std::array<int, 16> held {};
     int numHeld = 0;
@@ -361,7 +409,7 @@ private:
 
     std::array<Lane, kLanes> lanes {};
     std::array<float, kLanes> laneEnv {};
-    float modCut = 0.0f, modReso = 0.0f, modRost = 0.0f, modDec = 0.0f;
+    float mod[kNumLaneTargets] {};
     float lockTarget = 0.0f, lockOct = 0.0f;
 };
 } // namespace kolv

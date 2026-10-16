@@ -47,6 +47,7 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
     addAndMakeVisible (rootBox);
     gateK.attach (s, "gate", "GATE"); gateK.setAccent (sodium); addAndMakeVisible (gateK);
     swingK.attach (s, "swing", "SWING"); swingK.setAccent (sodium); addAndMakeVisible (swingK);
+    glappK.attach (s, "glapp", "GLAPP"); glappK.setAccent (concrete); addAndMakeVisible (glappK);
     addAndMakeVisible (grid);
     resetButton.setButtonText (juce::String::fromUTF8 ("NOLLSTÄLL"));
     resetButton.setTooltip (juce::String::fromUTF8 ("Tillbaka till grundmönstret"));
@@ -60,17 +61,31 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
         addChildComponent (*euclid[(size_t) l]);
     }
 
-    tabSeq.setButtonText ("SEKVENSER");
-    tabEu.setButtonText ("EUKLIDISKA BANOR");
-    for (auto* b : { &tabSeq, &tabEu })
+    // STÖK-fliken
+    stokSections.push_back ({ "SKEV", juce::String::fromUTF8 ("böj vågen"), {},
+        { setup (veckK, "veck", "VECK", sodium), setup (skevK, "skev", "SKEV", sodium), setup (fmK, "fm", "FM", sodium) } });
+    stokSections.push_back ({ "KROSS", "lo-fi", {},
+        { setup (bitsK, "bits", "BITAR", cold), setup (decimK, "decim", "DECIMERA", cold) } });
+    stokSections.push_back ({ "EKO", "ping-pong dub", {},
+        { setup (ekoSendK, "ekosend", "SÄNDNING", concrete), setup (ekoFbK, "ekofb", "ÅTERKOPPL.", concrete),
+          setup (ekoTonK, "ekoton", "TON", concrete), setup (ekoWobK, "ekowob", "WOBBLE", concrete), setup (ekoLvlK, "ekolvl", "NIVÅ", concrete) } });
+    stokSections.push_back ({ "SLAG", juce::String::fromUTF8 ("pump i takt"), {},
+        { setup (slagK, "slag", "DJUP", sodium), setup (slagRelK, "slagrel", "SLÄPP", sodium) } });
+    ekoTid.addItemList ({ "1/16", "1/8", "3/16", "1/8T", "5/16", "1/4", "3/8", "1/2" }, 1);
+    ekoTidAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (s, "ekotid", ekoTid);
+    addAndMakeVisible (ekoTid);
+
+    const char* tabNames[] = { "SEKVENSER", "BANOR 1–4", "BANOR 5–8", "STÖK" };
+    for (int t = 0; t < 4; ++t)
     {
-        b->setClickingTogglesState (true);
-        b->setRadioGroupId (77);
-        addAndMakeVisible (*b);
+        auto& b = tabs[(size_t) t];
+        b.setButtonText (juce::String::fromUTF8 (tabNames[t]));
+        b.setClickingTogglesState (true);
+        b.setRadioGroupId (77);
+        b.onClick = [this, t] { showTab (t); };
+        addAndMakeVisible (b);
     }
-    tabSeq.onClick = [this] { showTab (0); };
-    tabEu.onClick = [this] { showTab (1); };
-    tabSeq.setToggleState (true, juce::dontSendNotification);
+    tabs[0].setToggleState (true, juce::dontSendNotification);
 
     addChildComponent (about);
 
@@ -131,6 +146,28 @@ void KolvEditor::paint (juce::Graphics& g)
         g.setFont (juce::FontOptions (9.5f));
         g.drawText ("GRUNDTON", seqCtrlArea.withHeight (14), juce::Justification::centredLeft);
     }
+    if (tab == 3)
+    {
+        // kort förklaring under rattarna i varje panel
+        static const char* help[] = {
+            "VECK viker vågen som en wavefolder.\nSKEV böjer fasen, som en gammal Casio CZ.\nFM låter osc 2 skaka osc 1.",
+            "BITAR tar bort upplösning.\nDECIMERA sänker samplerate.\nGrus och knaster som en gammal sampler.",
+            "SÄNDNING styr hur mycket som går in i ekot.\nTips: sätt en bana på målet Eko, så kastas enstaka slag in i ekot.",
+            "Pumpar ner ljudet på varje fjärdedel, som en kick som trycker undan basen."
+        };
+        for (size_t i = 0; i < stokSections.size(); ++i)
+        {
+            const auto& sec = stokSections[i];
+            drawPanel (g, sec.area, sec.title, sec.sub);
+            if (i < 4)
+            {
+                g.setColour (muted);
+                g.setFont (juce::FontOptions (11.0f));
+                g.drawFittedText (juce::String::fromUTF8 (help[i]), sec.area.withTrimmedTop (150).reduced (14, 12),
+                                  juce::Justification::topLeft, 6, 1.0f);
+            }
+        }
+    }
 
     // oscilloskop
     drawPanel (g, scopeArea, "LJUD", {});
@@ -174,15 +211,16 @@ void KolvEditor::resized()
 
     r.reduce (12, 0);
     r.removeFromBottom (12);
-    const int knobW = 78, knobH = 96, pad = 12;
-    auto row1 = r.removeFromTop (150);
-    r.removeFromTop (12);
-    auto row2 = r.removeFromTop (150);
+    // panelerna upptill är kompakta, så att sekvensern nedtill får plats
+    const int knobW = 78, knobH = 80, pad = 12;
+    auto row1 = r.removeFromTop (122);
+    r.removeFromTop (10);
+    auto row2 = r.removeFromTop (122);
 
     auto layoutSection = [&] (Section& sec, juce::Rectangle<int> area, int extraLeft)
     {
         sec.area = area;
-        auto k = area.reduced (pad, 0).withTrimmedTop (36).withTrimmedBottom (14);
+        auto k = area.reduced (pad, 0).withTrimmedTop (30).withTrimmedBottom (8);
         k.removeFromLeft (extraLeft);
         for (auto* knob : sec.knobs)
             knob->setBounds (k.removeFromLeft (knobW).withHeight (knobH));
@@ -199,41 +237,67 @@ void KolvEditor::resized()
     const int comboW = 110;
     auto filterArea = row2.removeFromLeft (width (sections[3], comboW + 10));
     layoutSection (sections[3], filterArea, comboW + 10);
-    filterType.setBounds (filterArea.getX() + pad, filterArea.getY() + 56, comboW, 28);
+    filterType.setBounds (filterArea.getX() + pad, filterArea.getY() + 48, comboW, 28);
     row2.removeFromLeft (12);
     scopeArea = row2;
 
     // nedre delen: flikar + sekvenser eller banor
-    r.removeFromTop (12);
-    auto tabs = r.removeFromTop (28);
-    tabSeq.setBounds (tabs.removeFromLeft (130));
-    tabs.removeFromLeft (6);
-    tabEu.setBounds (tabs.removeFromLeft (170));
+    r.removeFromTop (10);
+    auto tabRow = r.removeFromTop (28);
+    const int tabW[] = { 120, 110, 110, 90 };
+    for (int t = 0; t < 4; ++t) { tabs[(size_t) t].setBounds (tabRow.removeFromLeft (tabW[t])); tabRow.removeFromLeft (6); }
     r.removeFromTop (8);
     bottomArea = r;
 
     auto inner = bottomArea.reduced (12, 10).withTrimmedTop (24);
-    seqCtrlArea = inner.removeFromLeft (120);
+    seqCtrlArea = inner.removeFromLeft (150);
     {
         auto c = seqCtrlArea;
         c.removeFromTop (16);
-        rootBox.setBounds (c.removeFromTop (26).withWidth (100));
+        auto top = c.removeFromTop (26);
+        rootBox.setBounds (top.removeFromLeft (64));
+        top.removeFromLeft (6);
+        resetButton.setBounds (top);
         c.removeFromTop (6);
-        auto kn = c.removeFromTop (88);
-        gateK.setBounds (kn.removeFromLeft (58));
-        swingK.setBounds (kn.removeFromLeft (58));
-        c.removeFromTop (6);
-        resetButton.setBounds (c.removeFromTop (26).withWidth (110));
+        auto kn = c.removeFromTop (86);
+        gateK.setBounds (kn.removeFromLeft (50));
+        swingK.setBounds (kn.removeFromLeft (50));
+        glappK.setBounds (kn.removeFromLeft (50));
     }
     inner.removeFromLeft (8);
     grid.setBounds (inner);
 
-    auto eu = bottomArea;
-    const int w = (eu.getWidth() - 3 * 10) / kolv::kEuclid;
-    for (auto& v : euclid)
+    // banor: fyra per flik
+    for (int page = 0; page < 2; ++page)
     {
-        v->setBounds (eu.removeFromLeft (w));
-        eu.removeFromLeft (10);
+        auto eu = bottomArea;
+        const int w = (eu.getWidth() - 3 * 10) / 4;
+        for (int i = 0; i < 4; ++i)
+        {
+            euclid[(size_t) (page * 4 + i)]->setBounds (eu.removeFromLeft (w));
+            eu.removeFromLeft (10);
+        }
+    }
+
+    // STÖK: fyra paneler i rad
+    {
+        auto st = bottomArea;
+        const int kw = 62, kh = 96;
+        for (auto& sec : stokSections)
+        {
+            const int extra = sec.title == "EKO" ? 80 : 0;
+            const int w = pad * 2 + kw * (int) sec.knobs.size() + extra;
+            sec.area = st.removeFromLeft (w);
+            st.removeFromLeft (10);
+            auto k = sec.area.reduced (pad, 0).withTrimmedTop (40);
+            if (extra > 0)
+            {
+                ekoTid.setBounds (k.getX(), k.getY() + 20, extra - 8, 26);
+                k.removeFromLeft (extra);
+            }
+            for (auto* knob : sec.knobs)
+                knob->setBounds (k.removeFromLeft (kw).withHeight (kh));
+        }
     }
 
     about.setBounds (getLocalBounds());
@@ -262,7 +326,8 @@ void KolvEditor::timerCallback()
     // rutnätet och banorna ritas om när sekvensern går eller mönstret ändrats
     const int pv = proc.patternVersion.load();
     if (tab == 0 && (proc.isRunning() || pv != lastPatternVersion)) grid.repaint();
-    if (tab == 1) for (auto& v : euclid) v->repaint();
+    if (tab == 1 || tab == 2)
+        for (int i = 0; i < 4; ++i) euclid[(size_t) ((tab - 1) * 4 + i)]->repaint();
     lastPatternVersion = pv;
 }
 
@@ -271,9 +336,13 @@ void KolvEditor::showTab (int t)
     tab = t;
     const bool seq = t == 0;
     for (juce::Component* c : { (juce::Component*) &grid, (juce::Component*) &rootBox, (juce::Component*) &gateK,
-                                (juce::Component*) &swingK, (juce::Component*) &resetButton })
+                                (juce::Component*) &swingK, (juce::Component*) &glappK, (juce::Component*) &resetButton })
         c->setVisible (seq);
-    for (auto& v : euclid) v->setVisible (! seq);
+    for (int i = 0; i < kolv::kEuclid; ++i)
+        euclid[(size_t) i]->setVisible ((t == 1 && i < 4) || (t == 2 && i >= 4));
+    for (auto& sec : stokSections)
+        for (auto* k : sec.knobs) k->setVisible (t == 3);
+    ekoTid.setVisible (t == 3);
     repaint();
 }
 

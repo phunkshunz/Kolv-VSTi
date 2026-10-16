@@ -6,7 +6,7 @@
 #include "SeqGrid.h"
 #include "EuclidView.h"
 
-// KOLV: tillfällig panel för steg 1 och 2. Den riktiga layouten (kolven, varvräknaren, glöden) kommer i steg 6.
+// KOLV: tillfällig panel för steg 1–3. Den riktiga layouten (kolven, varvräknaren, glöden) kommer i steg 6.
 class KolvEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -30,12 +30,17 @@ private:
     Knob cut, reso, env, fdec, acc, key, fdrv;
     Knob adec, rel, glide;
     Knob olja, rost, vol;
-    Knob bpm, gateK, swingK;
+    Knob bpm, gateK, swingK, glappK;
+    Knob veckK, skevK, fmK, bitsK, decimK, ekoSendK, ekoFbK, ekoTonK, ekoWobK, ekoLvlK, slagK, slagRelK;
+    juce::ComboBox ekoTid;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> ekoTidAtt;
+    std::vector<Section> stokSections;
     juce::ComboBox rootBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> rootAtt;
     SeqGrid grid { proc };
     std::array<std::unique_ptr<EuclidView>, kolv::kEuclid> euclid;
-    juce::TextButton tabSeq, tabEu, resetButton;
+    std::array<juce::TextButton, 4> tabs;
+    juce::TextButton resetButton;
     int tab = 0, lastPatternVersion = -1;
     void showTab (int t);
     juce::Rectangle<int> bottomArea, seqCtrlArea;

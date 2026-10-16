@@ -13,9 +13,13 @@ public:
         auto& s = proc.apvts;
         auto id = [this] (const char* x) { return KolvProcessor::laneId (lane, x); };
 
-        target.addItemList ({ "Av", "Cutoff", "Resonans", "ROST", "Decay", "Accent" }, 1);
+        target.addItemList (kolv::laneTargetNames(), 1);
         targetAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (s, id ("tgt"), target);
         addAndMakeVisible (target);
+
+        for (int r = 0; r < kolv::kNumRates; ++r) rate.addItem (kolv::rateName (r), r + 1);
+        rateAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (s, id ("rate"), rate);
+        addAndMakeVisible (rate);
 
         const char* labels[] = { "STEG", "SLAG", "ROTERA", "DJUP", "DECAY" };
         const char* ids[] = { "steps", "hits", "rot", "depth", "dec" };
@@ -35,7 +39,7 @@ public:
     {
         using namespace KolvColours;
         static const juce::Colour c[] = { sodium, cold, concrete, coldDk };
-        return c[(size_t) lane];
+        return c[(size_t) (lane % 4)];
     }
 
     void paint (juce::Graphics& g) override
@@ -45,7 +49,7 @@ public:
 
         const int steps = juce::roundToInt (pSteps->load());
         const int hits = juce::roundToInt (pHits->load());
-        const int rot = juce::roundToInt (pRot->load());
+        const int rot = juce::roundToInt (pRot->load()) + proc.sequencer.extraRot[(size_t) lane].load();
         const bool off = juce::roundToInt (pTarget->load()) == 0;
         const int playing = proc.isRunning() ? proc.sequencer.euclidStep[(size_t) lane].load() : -1;
 
@@ -105,7 +109,10 @@ public:
     {
         auto r = getLocalBounds().reduced (10, 8);
         r.removeFromTop (22);
-        target.setBounds (r.removeFromTop (24).withWidth (juce::jmin (130, r.getWidth())));
+        auto top = r.removeFromTop (24);
+        rate.setBounds (top.removeFromRight (juce::jmin (74, top.getWidth() / 3)));
+        top.removeFromRight (4);
+        target.setBounds (top);
         r.removeFromTop (4);
         auto knobRow = r.removeFromBottom (64);
         const int kw = knobRow.getWidth() / 5;
@@ -123,8 +130,8 @@ private:
 
     KolvProcessor& proc;
     int lane;
-    juce::ComboBox target;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> targetAtt;
+    juce::ComboBox target, rate;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> targetAtt, rateAtt;
     std::array<Knob, 5> knobs;
     juce::Rectangle<int> circleArea;
     std::atomic<float>* pSteps = nullptr; std::atomic<float>* pHits = nullptr;
