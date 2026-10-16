@@ -352,7 +352,7 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         for (int i = 0; i < n; ++i)
         {
             const double beat = beatStart + i * beatsPerSample;
-            if (std::floor (beat) != std::floor (lastBeat) || lastBeat < 0.0) pumpEnv = 1.0f;
+            if ((long) std::floor (beat) != (long) std::floor (lastBeat) || lastBeat < 0.0) pumpEnv = 1.0f;
             lastBeat = beat;
             const float g = 1.0f - slag * 0.9f * pumpEnv;
             L[i] *= g; R[i] *= g;
