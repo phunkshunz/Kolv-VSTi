@@ -218,7 +218,7 @@ public:
         events = &out;
 
         const auto noteLen = rateSteps (p.rate[RowNote]);
-        const double sw = noteLen == 1.0 ? 0.33 * swing : 0.0; // swing på udda 16-delar
+        const double sw = p.rate[RowNote] == 1 ? 0.33 * swing : 0.0; // swing på udda 16-delar (bara i 1/16-takt)
 
         // radens räknare vid tid t (i 16-delar)
         auto rowAt = [&p] (Row r, double t)
