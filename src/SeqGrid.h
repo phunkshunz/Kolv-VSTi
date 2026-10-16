@@ -34,6 +34,7 @@ public:
             g.setColour (text);
             g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
             g.drawText (rowName (r), l1, juce::Justification::centredLeft);
+            drawMiniDie (g, diceRect (r).toFloat(), col, (r * 2 + proc.diceCount.load()) % 6 + 1, diceRect (r).contains (hover));
             auto l2 = lab.withHeight (juce::jmin (13, lab.getHeight()));
             auto lenBox = l2.removeFromLeft (44);
             g.setColour (muted);
@@ -248,8 +249,46 @@ private:
         return c[r];
     }
 
+    // liten tärning efter radens namn: slumpar bara den raden
+    juce::Rectangle<int> diceRect (int r) const
+    {
+        auto row = rowArea (r);
+        return { row.getX() + labelW - 6 - 14, row.getY(), 13, 13 };
+    }
+
+    static void drawMiniDie (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, int face, bool over)
+    {
+        g.setColour (c.withAlpha (over ? 0.35f : 0.15f));
+        g.fillRoundedRectangle (r, 2.5f);
+        g.setColour (over ? c.brighter (0.3f) : c);
+        g.drawRoundedRectangle (r.reduced (0.5f), 2.5f, 1.0f);
+        const float d = 2.2f;
+        auto pip = [&] (float fx, float fy) { g.fillEllipse (juce::Rectangle<float> (d, d).withCentre ({ r.getX() + r.getWidth() * fx, r.getY() + r.getHeight() * fy })); };
+        if (face % 2 == 1) pip (0.5f, 0.5f);
+        if (face >= 2) { pip (0.28f, 0.28f); pip (0.72f, 0.72f); }
+        if (face >= 4) { pip (0.72f, 0.28f); pip (0.28f, 0.72f); }
+        if (face == 6) { pip (0.28f, 0.5f); pip (0.72f, 0.5f); }
+    }
+
+    void mouseMove (const juce::MouseEvent& e) override
+    {
+        const auto old = hover;
+        hover = e.getPosition();
+        bool onDie = false;
+        for (int r = 0; r < kolv::kRows; ++r)
+            if (diceRect (r).contains (hover) || diceRect (r).contains (old)) { onDie = true; break; }
+        setMouseCursor (onDie && [&] { for (int r = 0; r < kolv::kRows; ++r) if (diceRect (r).contains (hover)) return true; return false; }()
+                            ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+        if (onDie) repaint (0, 0, labelW, getHeight());
+    }
+
+    void mouseExit (const juce::MouseEvent&) override { hover = { -100, -100 }; repaint (0, 0, labelW, getHeight()); }
+
+    juce::Point<int> hover { -100, -100 };
+
     void handleLabelClick (int r, juce::Point<int> pos)
     {
+        if (diceRect (r).contains (pos)) { proc.dice (KolvProcessor::DiceRow, r); return; }
         auto row = rowArea (r);
         auto lab = row.withWidth (labelW - 6);
         lab.removeFromTop (juce::jmin (13, lab.getHeight() / 2));

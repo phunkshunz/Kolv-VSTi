@@ -204,3 +204,48 @@ inline void drawPanel (juce::Graphics& g, juce::Rectangle<int> r, const juce::St
         }
     }
 }
+
+// TÄRNING: en liten tärning som visar en ny sida varje gång man slår.
+class DiceButton : public juce::Button
+{
+public:
+    explicit DiceButton (const juce::String& tip = {}) : juce::Button ("dice")
+    {
+        setTooltip (tip.isNotEmpty() ? tip : juce::String::fromUTF8 ("Slumpa"));
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        face = 1 + juce::Random::getSystemRandom().nextInt (6);
+    }
+
+    void setColour (juce::Colour c) { colour = c; repaint(); }
+
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        using namespace KolvColours;
+        const float s = (float) juce::jmin (getWidth(), getHeight()) - 2.0f;
+        auto r = juce::Rectangle<float> (s, s).withCentre (getLocalBounds().toFloat().getCentre());
+        if (down) r = r.reduced (1.0f);
+        const auto c = over ? colour.brighter (0.25f) : colour;
+        g.setColour (c.withAlpha (over ? 0.28f : 0.16f));
+        g.fillRoundedRectangle (r, s * 0.22f);
+        g.setColour (c);
+        g.drawRoundedRectangle (r.reduced (0.6f), s * 0.22f, 1.2f);
+
+        // prickar som på en riktig tärning
+        const float d = juce::jmax (2.0f, s * 0.17f);
+        auto pip = [&] (float fx, float fy)
+        {
+            g.fillEllipse (juce::Rectangle<float> (d, d).withCentre ({ r.getX() + r.getWidth() * fx, r.getY() + r.getHeight() * fy }));
+        };
+        const float a = 0.28f, m = 0.5f, b = 0.72f;
+        if (face % 2 == 1) pip (m, m);
+        if (face >= 2) { pip (a, a); pip (b, b); }
+        if (face >= 4) { pip (b, a); pip (a, b); }
+        if (face == 6) { pip (a, m); pip (b, m); }
+    }
+
+    void clicked() override { face = 1 + (face + juce::Random::getSystemRandom().nextInt (5)) % 6; repaint(); }
+
+private:
+    int face = 5;
+    juce::Colour colour = KolvColours::sodium;
+};

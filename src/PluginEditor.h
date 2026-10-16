@@ -51,7 +51,14 @@ private:
     juce::ComboBox presetBox;
     juce::TextButton prevPreset, nextPreset;
     juce::Rectangle<int> statusArea;
-    int shownPreset = -2, shownStatus = -1;
+    int shownPreset = -2, shownStatus = -1, shownDice = 0;
+
+    // tärningar
+    DiceButton bigDice { juce::String::fromUTF8 ("SLUMPA ALLT: ett helt nytt ljud och mönster") };
+    DiceButton patternDice { juce::String::fromUTF8 ("Slumpa hela mönstret") };
+    juce::TextButton undoButton;
+    std::vector<std::unique_ptr<DiceButton>> secDice, stokDice;
+    void placeDice (const Section& sec, DiceButton& d);
     void stepPreset (int delta);
     int statusCode() const;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> filterAtt;

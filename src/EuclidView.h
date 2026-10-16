@@ -17,6 +17,11 @@ public:
         targetAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (s, id ("tgt"), target);
         addAndMakeVisible (target);
 
+        dice.setColour (colour());
+        dice.setTooltip (juce::String::fromUTF8 ("Slumpa den här banan: mål, takt och rytm"));
+        dice.onClick = [this] { proc.dice (KolvProcessor::DiceLane, lane); repaint(); };
+        addAndMakeVisible (dice);
+
         for (int r = 0; r < kolv::kNumRates; ++r) rate.addItem (kolv::rateName (r), r + 1);
         rateAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (s, id ("rate"), rate);
         addAndMakeVisible (rate);
@@ -108,6 +113,7 @@ public:
     void resized() override
     {
         auto r = getLocalBounds().reduced (10, 8);
+        dice.setBounds (getWidth() - 10 - 20, 7, 20, 20);
         r.removeFromTop (22);
         auto top = r.removeFromTop (24);
         rate.setBounds (top.removeFromRight (juce::jmin (74, top.getWidth() / 3)));
@@ -132,6 +138,7 @@ private:
     int lane;
     juce::ComboBox target, rate;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> targetAtt, rateAtt;
+    DiceButton dice;
     std::array<Knob, 5> knobs;
     juce::Rectangle<int> circleArea;
     std::atomic<float>* pSteps = nullptr; std::atomic<float>* pHits = nullptr;

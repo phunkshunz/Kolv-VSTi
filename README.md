@@ -26,7 +26,7 @@ Starta om Bitwig, eller tryck **Rescan** under Settings › Locations › Plug-i
 
 ## Så funkar den
 
-**Starta:** tryck **play i Bitwig**. KOLV startar och stoppar med DAW:en och följer dess tempo och position. Knappen **SEKVENSER** uppe till höger är på från start. Stänger du av den kan du spela KOLV själv med MIDI. Under preset-rutan står det om KOLV spelar eller väntar på play.
+**Starta:** tryck **play i Bitwig**. KOLV startar och stoppar med DAW:en och följer dess tempo och position. Det finns ingen egen startknapp. Under preset-rutan står det om KOLV spelar eller väntar på play.
 
 I den fristående appen (KOLV.app) heter knappen **SPELA** och startar KOLV på egen klocka, med ratten TEMPO.
 
@@ -47,9 +47,20 @@ I den fristående appen (KOLV.app) heter knappen **SPELA** och startar KOLV på 
 
 **Transponera:** när sekvensern går flyttar en tangent hela mönstret. C3 = ingen ändring.
 
-**Spela själv:** stäng av SPELA och skicka MIDI. Monofonisk, senaste tangenten vinner.
+**Spela själv:** när Bitwig står still kan du spela KOLV med MIDI. Monofonisk, senaste tangenten vinner.
 - **Överlappande noter** glider (slide), precis som på en 303.
 - **Hård anslag** (velocity 100 eller mer) ger **accent**.
+
+### TÄRNINGAR
+Tärningarna slumpar inom presetgruppernas recept, så det blir techno och inte brus. Oftast håller de sig i samma stil som ljudet du har.
+
+- **Stora tärningen** uppe i mitten: SLUMPA ALLT, alltså ett helt nytt ljud och mönster.
+- **Vid varje panelrubrik** (RÖST, KOLV, MASKIN och FILTER): slumpar bara den panelen.
+- **Vid SEKVENSER:** slumpar hela mönstret, plus gate, swing och glapp.
+- **Vid varje sekvenser-rad:** en liten tärning efter radens namn slumpar bara den raden, till exempel bara accenterna eller bara ratchets.
+- **På varje bana:** slumpar mål, takt och rytm för just den banan.
+- **På STÖK-panelerna:** SKEV, KROSS, EKO och SLAG.
+- **ÅNGRA:** backar senaste slaget eller preset-bytet, upp till 30 steg.
 
 ### RÖST
 - **VÅGFORM:** glider från såg till fyrkant.

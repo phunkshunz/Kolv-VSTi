@@ -4,6 +4,7 @@
 #include "Engine.h"
 #include "Sequencer.h"
 #include "Presets.h"
+#include <deque>
 
 // KOLV: techno-maskin från MASKINHALLEN.
 // Steg 1: motorn. Steg 2: sekvensern och euklidiska banor.
@@ -63,6 +64,14 @@ public:
     void loadPreset (int index);
     std::atomic<int> currentPreset { -1 };
 
+    // TÄRNINGAR: slumpar inom presetgruppernas recept, så det alltid blir techno.
+    enum Dice { DiceAll, DiceVoice, DiceFilter, DiceKolv, DiceMachine, DiceFold, DiceCrush, DiceEcho, DiceSlag,
+                DicePattern, DiceRow, DiceLane };
+    void dice (int what, int index = 0);
+    bool undo();
+    bool canUndo() const { return ! undoStack.empty(); }
+    std::atomic<int> diceCount { 0 };   // ökar vid varje slag, så att GUI:t vet att något hänt
+
     static juce::String laneId (int lane, const char* name) { return "e" + juce::String (lane + 1) + "_" + name; }
 
     // för GUI:t
@@ -90,6 +99,10 @@ private:
     bool wasLooping = false;
     float pumpEnv = 0.0f;
     double lastBeat = -1.0;
+    std::deque<juce::MemoryBlock> undoStack;
+    juce::Random diceRng;
+    void pushUndo();
+    void applyParams (const std::vector<std::pair<juce::String, float>>& params, const juce::StringArray& only);
 
     std::atomic<float>* pMorph = nullptr; std::atomic<float>* pOct = nullptr;
     std::atomic<float>* pOsc2 = nullptr; std::atomic<float>* pOsc2Semi = nullptr; std::atomic<float>* pOsc2Fine = nullptr;

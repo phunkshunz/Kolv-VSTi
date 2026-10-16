@@ -218,6 +218,7 @@ void KolvProcessor::loadPreset (int index)
     const auto& list = kolv::factoryPresets();
     if (! juce::isPositiveAndBelow (index, (int) list.size())) return;
     const auto& pr = list[(size_t) index];
+    pushUndo(); // ÅNGRA tar dig tillbaka till ljudet innan
 
     // allt utom sekvenser-knappen och tempot nollställs först, så att inget blir kvar från förra ljudet
     for (auto* prm : getParameters())
@@ -237,6 +238,148 @@ void KolvProcessor::loadPreset (int index)
     editPattern ([&pat] (kolv::SeqPattern& x) { x = pat; });
     currentPreset.store (index);
     updateHostDisplay (ChangeDetails().withProgramChanged (true));
+}
+
+void KolvProcessor::pushUndo()
+{
+    juce::MemoryBlock mb;
+    getStateInformation (mb);
+    undoStack.push_back (std::move (mb));
+    while (undoStack.size() > 30) undoStack.pop_front();
+}
+
+bool KolvProcessor::undo()
+{
+    if (undoStack.empty()) return false;
+    const auto mb = undoStack.back();
+    undoStack.pop_back();
+    setStateInformation (mb.getData(), (int) mb.getSize());
+    diceCount.fetch_add (1);
+    return true;
+}
+
+void KolvProcessor::applyParams (const std::vector<std::pair<juce::String, float>>& params, const juce::StringArray& only)
+{
+    for (const auto& [id, value] : params)
+        if (only.isEmpty() || only.contains (id))
+            if (auto* rp = apvts.getParameter (id))
+                rp->setValueNotifyingHost (rp->convertTo0to1 (value));
+}
+
+void KolvProcessor::dice (int what, int index)
+{
+    pushUndo();
+    if (diceCount.load() == 0) diceRng.setSeedRandomly();
+    auto& r = diceRng;
+
+    // håll dig oftast i samma grupp som ljudet du har, ibland något helt annat
+    const int cur = currentPreset.load();
+    const int groups = kolv::numPresetGroups();
+    int group = (cur >= 0 && r.nextFloat() < 0.6f) ? cur / 10 : r.nextInt (groups);
+    if (what == DiceAll && r.nextFloat() < 0.5f) group = r.nextInt (groups);
+    const auto cand = kolv::randomPreset (group, r);
+
+    switch (what)
+    {
+        case DiceAll:
+        {
+            for (auto* prm : getParameters())
+                if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm))
+                {
+                    const auto id = rp->getParameterID();
+                    if (id == "loop" || id == "bpm" || id == "vol") continue;
+                    rp->setValueNotifyingHost (rp->getDefaultValue());
+                }
+            applyParams (cand.params, {});
+            // volym: gruppens snitt, så att ett slumpat ljud ligger på rätt nivå
+            float trim = 0.0f;
+            for (int i = 0; i < 10; ++i) trim += kolv::presetTrimDb (group * 10 + i);
+            if (auto* v = apvts.getParameter ("vol")) v->setValueNotifyingHost (v->convertTo0to1 (trim / 10.0f));
+            const auto pat = cand.pattern;
+            editPattern ([&pat] (kolv::SeqPattern& x) { x = pat; });
+            currentPreset.store (-1);
+            break;
+        }
+        case DiceVoice:   applyParams (cand.params, { "morph", "oct", "osc2", "osc2semi", "osc2fine", "sub" }); break;
+        case DiceFilter:  applyParams (cand.params, { "filter", "cut", "reso", "env", "fdec", "acc", "key", "fdrv" }); break;
+        case DiceKolv:    applyParams (cand.params, { "adec", "rel", "glide" }); break;
+        case DiceMachine: applyParams (cand.params, { "olja", "rost" }); break;
+        case DiceFold:
+        {
+            // SKEV-panelen: alltid något som hörs
+            auto set = [this] (const char* id, float v) { if (auto* p = apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+            set ("veck", r.nextFloat() * 0.6f); set ("skev", r.nextFloat() * 0.7f); set ("fm", r.nextFloat() < 0.5f ? r.nextFloat() * 0.6f : 0.0f);
+            break;
+        }
+        case DiceCrush:
+        {
+            auto set = [this] (const char* id, float v) { if (auto* p = apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+            set ("bits", 0.2f + r.nextFloat() * 0.6f); set ("decim", r.nextFloat() * 0.7f);
+            break;
+        }
+        case DiceEcho:
+        {
+            applyParams (cand.params, { "ekotid", "ekofb", "ekoton", "ekowob" });
+            if (auto* p = apvts.getParameter ("ekosend")) p->setValueNotifyingHost (p->convertTo0to1 (0.15f + r.nextFloat() * 0.45f));
+            break;
+        }
+        case DiceSlag:
+        {
+            if (auto* p = apvts.getParameter ("slag")) p->setValueNotifyingHost (p->convertTo0to1 (0.2f + r.nextFloat() * 0.6f));
+            applyParams (cand.params, { "slagrel" });
+            break;
+        }
+        case DicePattern:
+        {
+            applyParams (cand.params, { "gate", "swing", "glapp" });
+            const auto pat = cand.pattern;
+            editPattern ([&pat] (kolv::SeqPattern& x) { x = pat; });
+            break;
+        }
+        case DiceRow:
+        {
+            const int row = juce::jlimit (0, kolv::kRows - 1, index);
+            const auto src = cand.pattern;
+            editPattern ([&src, row] (kolv::SeqPattern& x)
+            {
+                const auto rr = (size_t) row;
+                x.len[rr] = src.len[rr]; x.rate[rr] = src.rate[rr]; x.dir[rr] = src.dir[rr];
+                switch (row)
+                {
+                    case kolv::RowNote:    x.on = src.on; x.semi = src.semi; break;
+                    case kolv::RowAccent:  x.accent = src.accent; break;
+                    case kolv::RowSlide:   x.slide = src.slide; break;
+                    case kolv::RowLock:    x.lock = src.lock; break;
+                    case kolv::RowChance:  x.chance = src.chance; break;
+                    case kolv::RowRatchet: x.ratchet = src.ratchet; break;
+                    default: break;
+                }
+            });
+            break;
+        }
+        case DiceLane:
+        {
+            const int l = juce::jlimit (0, kolv::kEuclid - 1, index);
+            auto set = [this, l] (const char* name, float v) { if (auto* p = apvts.getParameter (laneId (l, name))) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+            static const int targets[] = { 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
+            static const int steps[] = { 16, 13, 11, 9, 7, 5, 12, 10, 15, 3, 8, 6 };
+            static const int rates[] = { 1, 1, 1, 2, 0, 4, 5, 6, 7, 8 };
+            const int target = targets[r.nextInt (12)];
+            const int st = steps[r.nextInt (12)];
+            set ("tgt", (float) target);
+            set ("rate", (float) rates[r.nextInt (10)]);
+            set ("steps", (float) st);
+            set ("hits", (float) (1 + r.nextInt (juce::jmax (1, st / 2 + 1))));
+            set ("rot", (float) r.nextInt (st));
+            float depth = 0.25f + r.nextFloat() * 0.5f;
+            if ((target == 1 || target == 6) && r.nextBool()) depth = -depth;
+            set ("depth", depth);
+            set ("dec", 40.0f * std::pow (12.0f, r.nextFloat()));
+            break;
+        }
+        default: break;
+    }
+    diceCount.fetch_add (1);
 }
 
 void KolvProcessor::applyEvent (const kolv::SeqEvent& e)
@@ -288,9 +431,9 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
     engine.setParams (readParams (bpm));
 
-    // I en DAW: sekvensern går bara när DAW:en spelar (play/stopp i Bitwig).
+    // I en DAW: sekvensern startar och stoppar med DAW:ens play/stopp (Bitwig), ingen egen knapp.
     // I den fristående appen: SPELA startar och stoppar.
-    const bool looping = pLoop->load() > 0.5f && (! followsHost() || hostPlaying);
+    const bool looping = followsHost() ? hostPlaying : pLoop->load() > 0.5f;
     if (wasLooping && ! looping) engine.allNotesOff();
     if (looping && ! wasLooping && ppq < 0.0) sequencer.reset();
     wasLooping = looping;

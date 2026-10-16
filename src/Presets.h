@@ -96,10 +96,11 @@ inline const std::vector<std::vector<int>>& scales()
     return s;
 }
 
-inline Preset make (int groupIndex, int i)
+// seed < 0: fast frö (fabriks-presets). Annars ett eget frö, för tärningarna.
+inline Preset make (int groupIndex, int i, juce::int64 seed = -1)
 {
     const auto& st = styles()[(size_t) groupIndex];
-    juce::Random r ((juce::int64) (groupIndex * 1009 + i * 7919 + 4242));
+    juce::Random r (seed >= 0 ? seed : (juce::int64) (groupIndex * 1009 + i * 7919 + 4242));
     auto rng = [&r] (float lo, float hi) { return lo + (hi - lo) * r.nextFloat(); };
     auto logRng = [&r] (float lo, float hi) { return lo * std::pow (hi / lo, r.nextFloat()); };
 
@@ -232,6 +233,14 @@ inline float presetTrimDb (int index)
 {
     static const float trim[100] = { 1.7f, -3.7f, -6.1f, 1.3f, 0.2f, -1.1f, -4.9f, 0.5f, 3.2f, -3.0f, 6.0f, 6.0f, 5.5f, 6.0f, 6.0f, 6.0f, 6.0f, 6.0f, 6.0f, 5.6f, 5.7f, 3.4f, -0.9f, -1.8f, 6.0f, 5.5f, -3.2f, -1.7f, 5.5f, -1.9f, -8.2f, -10.0f, -4.9f, -8.4f, -9.3f, -8.6f, -9.4f, -7.9f, -10.7f, -5.8f, -10.4f, -2.9f, -6.7f, -11.0f, -5.4f, -4.3f, -9.0f, -9.9f, -7.7f, -3.8f, -3.1f, -0.6f, -5.6f, 1.0f, -5.1f, 6.0f, -5.2f, -3.3f, 2.5f, -0.3f, -8.8f, -2.2f, -6.4f, -7.5f, -4.9f, -1.4f, -7.1f, -3.4f, -7.3f, 0.1f, 6.0f, 5.0f, 6.0f, 6.0f, 6.0f, 6.0f, 6.0f, 1.0f, 6.0f, 6.0f, 0.3f, -2.3f, -0.6f, 0.5f, -2.7f, -6.8f, 6.0f, 2.6f, -4.2f, 1.2f, -2.1f, -3.5f, -1.8f, -1.7f, 6.0f, -10.8f, 6.0f, -3.6f, -6.6f, -3.0f };
     return juce::isPositiveAndBelow (index, 100) ? trim[index] : 0.0f;
+}
+
+inline int numPresetGroups() { return (int) presetdetail::styles().size(); }
+
+// Ett nytt, slumpat ljud i en grupps anda (för tärningarna).
+inline Preset randomPreset (int group, juce::Random& r)
+{
+    return presetdetail::make (juce::jlimit (0, numPresetGroups() - 1, group), r.nextInt (10), r.nextInt64() & 0x7fffffffffffLL);
 }
 
 inline const std::vector<Preset>& factoryPresets()

@@ -59,7 +59,31 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
     }
     loopButton.setClickingTogglesState (true);
     loopAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (s, "loop", loopButton);
-    addAndMakeVisible (loopButton);
+    // I en DAW startar KOLV med DAW:ens play, så knappen behövs bara i den fristående appen
+    addChildComponent (loopButton);
+    loopButton.setVisible (! proc.followsHost());
+
+    // TÄRNINGAR
+    bigDice.onClick = [this] { proc.dice (KolvProcessor::DiceAll); };
+    addAndMakeVisible (bigDice);
+    undoButton.setButtonText (juce::String::fromUTF8 ("ÅNGRA"));
+    undoButton.setTooltip (juce::String::fromUTF8 ("Backa senaste tärningsslaget (upp till 30 steg)"));
+    undoButton.onClick = [this] { proc.undo(); };
+    addAndMakeVisible (undoButton);
+    patternDice.onClick = [this] { proc.dice (KolvProcessor::DicePattern); };
+    addChildComponent (patternDice);
+    {
+        const int secKinds[] = { KolvProcessor::DiceVoice, KolvProcessor::DiceKolv, KolvProcessor::DiceMachine, KolvProcessor::DiceFilter };
+        const char* secTips[] = { "Slumpa rösten", "Slumpa slag och glid", "Slumpa olja och rost", "Slumpa filtret" };
+        for (size_t i = 0; i < sections.size() && i < 4; ++i)
+        {
+            auto d = std::make_unique<DiceButton> (juce::String::fromUTF8 (secTips[i]));
+            const int kind = secKinds[i];
+            d->onClick = [this, kind] { proc.dice (kind); };
+            addAndMakeVisible (*d);
+            secDice.push_back (std::move (d));
+        }
+    }
 
     bpm.attach (s, "bpm", "TEMPO");
     bpm.setAccent (concrete);
@@ -99,6 +123,20 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
     ekoTidAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (s, "ekotid", ekoTid);
     addAndMakeVisible (ekoTid);
 
+    // tärningar på STÖK-panelerna (skapas efter panelerna)
+    {
+        const int stokKinds[] = { KolvProcessor::DiceFold, KolvProcessor::DiceCrush, KolvProcessor::DiceEcho, KolvProcessor::DiceSlag };
+        const char* stokTips[] = { "Slumpa veck, skev och FM", "Slumpa krossen", "Slumpa ekot", "Slumpa slaget" };
+        for (size_t i = 0; i < stokSections.size() && i < 4; ++i)
+        {
+            auto d = std::make_unique<DiceButton> (juce::String::fromUTF8 (stokTips[i]));
+            const int kind = stokKinds[i];
+            d->onClick = [this, kind] { proc.dice (kind); };
+            addChildComponent (*d);
+            stokDice.push_back (std::move (d));
+        }
+    }
+
     const char* tabNames[] = { "SEKVENSER", "BANOR 1–4", "BANOR 5–8", "STÖK" };
     for (int t = 0; t < 4; ++t)
     {
@@ -136,7 +174,7 @@ void KolvEditor::paint (juce::Graphics& g)
 
     // status: spelar med Bitwig, väntar på play, eller av
     {
-        static const char* txt[] = { "sekvensern av  ·  spela med MIDI", "väntar på play i DAW:en", "spelar" };
+        static const char* txt[] = { "tryck SPELA för att starta", "väntar på play i DAW:en", "spelar" };
         const int sc = statusCode();
         g.setColour (sc == 2 ? sodium : muted);
         g.setFont (juce::FontOptions (10.5f, sc == 2 ? juce::Font::bold : juce::Font::plain));
@@ -241,8 +279,15 @@ void KolvEditor::resized()
     auto h = headerArea.reduced (16, 12);
     valveArea = h.removeFromRight (190);
     h.removeFromRight (12);
-    loopButton.setBounds (h.removeFromRight (120).reduced (0, 6));
-    h.removeFromRight (8);
+    if (! proc.followsHost())
+    {
+        loopButton.setBounds (h.removeFromRight (110).reduced (0, 6));
+        h.removeFromRight (8);
+    }
+    undoButton.setBounds (h.removeFromRight (70).reduced (0, 10));
+    h.removeFromRight (6);
+    bigDice.setBounds (h.removeFromRight (40).reduced (0, 4));
+    h.removeFromRight (12);
     bpm.setBounds (h.removeFromRight (64).withTrimmedTop (-6).withTrimmedBottom (-6));
 
     // preset-raden mellan loggan och tempot
@@ -347,14 +392,26 @@ void KolvEditor::resized()
         }
     }
 
+    // tärningar efter panelernas rubriker
+    for (size_t i = 0; i < secDice.size(); ++i) placeDice (sections[i], *secDice[i]);
+    for (size_t i = 0; i < stokDice.size(); ++i) placeDice (stokSections[i], *stokDice[i]);
+    placeDice ({ "SEKVENSER", {}, bottomArea, {} }, patternDice);
+
     about.setBounds (getLocalBounds());
+}
+
+void KolvEditor::placeDice (const Section& sec, DiceButton& d)
+{
+    juce::GlyphArrangement ga;
+    ga.addLineOfText (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)), sec.title, 0.0f, 0.0f);
+    const int w = (int) std::ceil (ga.getBoundingBox (0, -1, true).getWidth());
+    d.setBounds (sec.area.getX() + 12 + w + 8, sec.area.getY() + 6, 19, 19);
 }
 
 int KolvEditor::statusCode() const
 {
-    if (! proc.isArmed()) return 0;
-    if (! proc.followsHost()) return proc.isRunning() ? 2 : 0;
-    return proc.isRunning() ? 2 : 1;
+    if (proc.isRunning()) return 2;
+    return proc.followsHost() ? 1 : 0;
 }
 
 void KolvEditor::stepPreset (int delta)
@@ -374,6 +431,17 @@ void KolvEditor::timerCallback()
         presetBox.setSelectedId (cp >= 0 ? cp + 1 : 0, juce::dontSendNotification);
     }
     if (const int sc = statusCode(); sc != shownStatus) { shownStatus = sc; repaint (statusArea); }
+
+    // efter ett tärningsslag eller ÅNGRA: rita om mönster och banor
+    if (const int dc = proc.diceCount.load(); dc != shownDice)
+    {
+        shownDice = dc;
+        presetBox.setTextWhenNothingSelected (juce::String::fromUTF8 ("Slumpat ljud"));
+        if (proc.currentPreset.load() < 0) presetBox.setSelectedId (0, juce::dontSendNotification);
+        grid.repaint();
+        for (auto& v : euclid) v->repaint();
+    }
+    undoButton.setEnabled (proc.canUndo());
 
     // hämta senaste vågformen, letar upp en nollgenomgång så att bilden står still
     const int end = proc.scopePos.load();
@@ -412,6 +480,8 @@ void KolvEditor::showTab (int t)
         euclid[(size_t) i]->setVisible ((t == 1 && i < 4) || (t == 2 && i >= 4));
     for (auto& sec : stokSections)
         for (auto* k : sec.knobs) k->setVisible (t == 3);
+    for (auto& d : stokDice) d->setVisible (t == 3);
+    patternDice.setVisible (t == 0);
     ekoTid.setVisible (t == 3);
     repaint();
 }
