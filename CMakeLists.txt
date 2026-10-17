@@ -53,3 +53,10 @@ target_link_libraries(Kolv
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+
+# MSVC: läs källkoden som UTF-8, så att å, ä och ö blir rätt
+if(MSVC)
+    if(TARGET Kolv)
+        target_compile_options(Kolv PRIVATE /utf-8 /bigobj)
+    endif()
+endif()
