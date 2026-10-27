@@ -314,6 +314,7 @@ private:
         center[Stab][1] = gStyle->dub;
         center[Stab][2] = gStyle->dub;
         center[Hat][1] = gStyle->bright;
+        center[Bass][1] = gStyle->reso;
         center[Click][3] = 0.3f + 0.5f * gStyle->drive;
     }
 

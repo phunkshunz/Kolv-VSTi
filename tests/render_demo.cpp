@@ -5,6 +5,7 @@
 // Bygg: c++ -std=c++17 -O2 -I../src tests/render_demo.cpp -o render_demo
 
 #include "core/Rack.h"
+#include "core/Learner.h"
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -162,6 +163,46 @@ int main (int argc, char** argv)
             for (int i = 0; i < kMaxSteps && eq; ++i) eq = far.lanes[l].steps[i].on == seqS.lanes[l].steps[i].on;
         std::printf ("EVIG  hopp till takt 3000 (båge %d) == spelad fram -> %s\n", far.arc, eq ? "OK" : "FEL");
         fails += eq ? 0 : 1;
+    }
+
+    // 2c) LÄR: syntetiska loopar (swingad hood-groove, kanal 10 trummor + bas kanal 1) -> stil
+    {
+        std::vector<LearnNote> in;
+        std::mt19937 g (3);
+        const char* hatP = "g.Og.gO.g.Og.gO.";
+        const char* bas  = ".x.o..x..5.x..x.";
+        for (int bar = 0; bar < 8; ++bar)
+            for (int st = 0; st < 16; ++st)
+            {
+                const double sw = (st & 1) ? 0.06 : 0.0; // 24 % swing i ppq-fjärdedelar (0.06 kvart = 0.24 steg)
+                const double ppq = bar * 4 + st * 0.25 + sw;
+                if (st % 4 == 0) in.push_back ({ ppq, 36, 120, 10 });
+                if (hatP[st] != '.' && g() % 10 < 8) in.push_back ({ ppq, hatP[st] == 'O' ? 46 : 42, hatP[st] == 'g' ? 60 : 100, 10 });
+                if (st == 4 || st == 12) in.push_back ({ ppq, 39, 100, 10 });
+                if (bas[st] != '.') in.push_back ({ ppq, 31 + (bas[st] == 'o' ? 12 : bas[st] == '5' ? 7 : 0), 100, 1 });
+            }
+        LearnedStyle ls; char rep[200];
+        const bool ok = learnStyle (in.data(), (int) in.size(), 32.0, 132, ls, rep, sizeof (rep));
+        std::printf ("LÄR   %s -> %s\n", ok ? "OK" : "FEL", rep);
+        for (int l = 1; l < 6; ++l) std::printf ("      %-5s %s  (tillåtet %s)\n", laneName (l), ls.pat[l], ls.slot[l]);
+        std::printf ("      swing %.2f  mikro %.2f\n", ls.style.swing, ls.style.microMax);
+        if (! ok || ls.style.swing < 0.1f || std::strcmp (ls.pat[4], ".x.o..x..5.x..x.") != 0) { std::printf ("LÄR   oväntat resultat\n"); ++fails; }
+
+        // Kör dirigenten på den lärda stilen
+        Settings cs; cs.seed = 9; cs.style = kNumStyles; cs.custom = &ls.style; cs.customVersion = 1;
+        Conductor c1, c2;
+        for (long bb = 0; bb <= 300; ++bb) c1.stateForBar (bb, cs);
+        c2.stateForBar (7, cs);
+        const BarState s1 = c1.stateForBar (300, cs);
+        const BarState& s2 = c2.stateForBar (300, cs);
+        bool eq = true;
+        for (int l = 0; l < kLanes && eq; ++l)
+        {
+            eq = s1.lanes[l].length == s2.lanes[l].length;
+            for (int i = 0; i < s1.lanes[l].length && eq; ++i) eq = s1.lanes[l].steps[i].on == s2.lanes[l].steps[i].on;
+        }
+        fails += eq ? 0 : 1;
+        std::printf ("LÄR   dirigenten kör lärd stil i 300 takter -> %s\n", eq ? "OK" : "FEL");
     }
 
     // 3) rendera
