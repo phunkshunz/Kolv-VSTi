@@ -16,6 +16,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Testa kärnan (synk, hopp, ljud)
+        run: |
+          c++ -std=c++17 -O2 -Isrc tests/render_demo.cpp -o render_demo
+          ./render_demo /tmp/kolv_test.wav 7
+
       - name: Konfigurera
         run: >
           cmake -B build

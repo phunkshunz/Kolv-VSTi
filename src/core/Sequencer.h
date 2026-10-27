@@ -1,0 +1,175 @@
+#pragma once
+// KOLV — SEKVENSERAREN
+// Översätter host-positionen (PPQ) till sampelexakta händelser. Allt räknas från PPQ,
+// så KOLV ligger sampelexakt i synk med Bitwig — även vid loopar och hopp.
+
+#include "Conductor.h"
+#include <cmath>
+
+namespace kolv
+{
+
+struct Event
+{
+    int offset = 0;     // sampel in i blocket
+    int lane = 0;
+    int note = 0;       // MIDI-not
+    float vel = 1.0f;   // 0..1
+    bool accent = false;
+    int gate = 0;       // längd i sampel
+};
+
+constexpr int kMaxEvents = 256;
+
+struct Transport
+{
+    bool playing = false;
+    double ppq = 0.0;     // position vid blockets början, i fjärdedelar
+    double bpm = 126.0;
+    double sampleRate = 44100.0;
+    int numSamples = 0;
+};
+
+class Sequencer
+{
+public:
+    Settings settings;
+    int rootNote = 43;   // G1
+    float swing = 0.0f;  // 0..1 → upp till 0.25 steg sent på udda 16-delar
+
+    // Fyller events (sorterade på offset). Returnerar antal.
+    int process (const Transport& tp, Event* out) noexcept
+    {
+        int n = 0;
+        if (! tp.playing || tp.numSamples <= 0 || tp.bpm <= 1.0 || tp.sampleRate <= 0.0)
+        {
+            wasPlaying = false;
+            return 0;
+        }
+
+        const double stepsPerSample = tp.bpm / 60.0 * 4.0 / tp.sampleRate;
+        double p0 = tp.ppq * 4.0;
+        // Kontinuitet: ligger host-positionen (nästan) där förra blocket slutade, använd exakt
+        // samma gräns — annars kan en not på en blockgräns tappas eller spelas dubbelt.
+        if (wasPlaying && std::fabs (p0 - lastP1) < 1.0e-3) p0 = lastP1;
+        const double p1 = p0 + stepsPerSample * tp.numSamples;
+        lastP1 = p1;
+        wasPlaying = true;
+
+        // Kandidatsteg: allt som kan landa i [p0, p1) efter senförskjutning (max 0.45 + 0.25 + stabdrift)
+        constexpr double maxLate = 0.9;
+        const long k0 = (long) std::floor (p0 - maxLate);
+        const long k1 = (long) std::floor (p1);
+
+        for (long k = std::max (0L, k0); k <= k1; ++k)
+        {
+            const long bar = k / 16;
+            const BarState& st = stateFor (bar);
+
+            for (int l = 0; l < kLanes; ++l)
+            {
+                if (! st.active[l]) continue;
+                const auto& g = st.lanes[l];
+                const int idx = (int) (k % g.length); // polymeter: löper över taktgränser
+                const Step& s = g.steps[idx];
+                if (! s.on) continue;
+
+                if (s.prob < 0.999f)
+                {
+                    Rng r (hashOf (settings.seed, (uint64_t) k, (uint64_t) l + 991));
+                    if (! r.chance (s.prob)) continue;
+                }
+
+                double late = s.micro;
+                if ((k & 1) == 1 && l != Kick) late += 0.25 * swing;
+                if (l == Stab) late += st.stabDrift;
+
+                const double t = (double) k + late;
+                if (t < p0 || t >= p1) continue;
+                if (n >= kMaxEvents) return n;
+
+                Event e;
+                e.offset = std::clamp ((int) ((t - p0) / stepsPerSample), 0, tp.numSamples - 1);
+                e.lane = l;
+                e.accent = s.accent;
+                e.vel = velocityFor (l, s, st);
+                e.note = noteFor (l, s);
+                e.gate = (int) (gateSteps (l, s) / stepsPerSample);
+                out[n++] = e;
+            }
+        }
+
+        // insättningssortering (få händelser per block)
+        for (int i = 1; i < n; ++i)
+        {
+            Event x = out[i];
+            int j = i - 1;
+            while (j >= 0 && out[j].offset > x.offset) { out[j + 1] = out[j]; --j; }
+            out[j + 1] = x;
+        }
+
+        // Uppdatera "nu"-tillståndet till taktens början där blocket slutar
+        current = stateFor ((long) std::floor (p1) / 16);
+        return n;
+    }
+
+    const BarState& now() const noexcept { return current; }
+
+    // Anropas när seed/fras/låtlängd ändrats: allt beräknas om från takt 0.
+    void invalidate() noexcept { cache[0].bar = cache[1].bar = -2; }
+    Conductor& conductor() noexcept { return cond; }
+
+    static int noteForLane (int lane) noexcept
+    {
+        static const int n[] = { 36, 42, 37, 75, 43, 55 };
+        return n[std::clamp (lane, 0, kLanes - 1)];
+    }
+
+private:
+    Conductor cond;
+    BarState cache[2];
+    BarState current;
+    bool wasPlaying = false;
+    double lastP1 = 0.0;
+
+    const BarState& stateFor (long bar) noexcept
+    {
+        auto& slot = cache[bar & 1];
+        if (slot.bar != bar)
+            slot = cond.stateForBar (bar, settings);
+        return slot;
+    }
+
+    float velocityFor (int l, const Step& s, const BarState& st) const noexcept
+    {
+        float v = (float) s.vel / 127.0f;
+        if (l == Hat) v *= 0.75f + 0.35f * st.energy;
+        if (l == Perc) v *= 0.6f + 0.4f * st.energy;
+        return std::clamp (v, 0.05f, 1.0f);
+    }
+
+    int noteFor (int l, const Step& s) const noexcept
+    {
+        switch (l)
+        {
+            case Bass: return std::clamp (rootNote + s.note, 24, 72);
+            case Stab: return std::clamp (rootNote + 12, 36, 84); // ackordets grundton, motorn bygger m7
+            case Hat:  return s.accent ? 46 : 42;
+            default:   return noteForLane (l);
+        }
+    }
+
+    static double gateSteps (int l, const Step& s) noexcept
+    {
+        switch (l)
+        {
+            case Bass: return 0.8;
+            case Stab: return 1.0;
+            case Hat:  return s.accent ? 1.0 : 0.3;
+            case Kick: return 1.0;
+            default:   return 0.25;
+        }
+    }
+};
+
+} // namespace kolv

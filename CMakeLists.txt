@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(KOLV VERSION 0.1.0)
+project(KOLV VERSION 0.4.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -17,6 +17,9 @@ FetchContent_Declare(
     GIT_SHALLOW ON)
 FetchContent_MakeAvailable(JUCE)
 
+# Format kan begränsas vid testbyggen, t.ex. -DKOLV_FORMATS=VST3
+set(KOLV_FORMATS "VST3;AU;Standalone" CACHE STRING "Pluginformat att bygga")
+
 juce_add_plugin(Kolv
     COMPANY_NAME "phunkshunz"
     PRODUCT_NAME "KOLV"
@@ -25,21 +28,25 @@ juce_add_plugin(Kolv
     PLUGIN_CODE Kolv
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
-    NEEDS_MIDI_OUTPUT FALSE
+    NEEDS_MIDI_OUTPUT TRUE
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE
     VST3_CATEGORIES Instrument Synth
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
-    FORMATS VST3 AU Standalone)
+    FORMATS ${KOLV_FORMATS})
 
 target_sources(Kolv
     PRIVATE
         src/PluginProcessor.cpp
         src/PluginEditor.cpp)
 
+target_include_directories(Kolv PRIVATE src)
+
 target_compile_definitions(Kolv
     PUBLIC
+        JUCE_ALSA=0
+        JUCE_JACK=0
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
