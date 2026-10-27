@@ -19,6 +19,11 @@ struct KolvLiveView
     std::atomic<bool> playing { false };
     std::atomic<int> root { 43 };
     std::atomic<int> style { 0 };
+    std::atomic<int> nextStyle { -1 };
+    std::atomic<long> arcStart { 0 };
+    std::atomic<int> arc { 0 };
+    std::atomic<int> density { 0 };
+    std::atomic<int> budget { 0 };
 
     std::array<std::atomic<int>, kolv::kMaxSections> secPhase {};
     std::array<std::atomic<int>, kolv::kMaxSections> secStart {};
@@ -88,7 +93,8 @@ private:
     std::atomic<float>* pLangd {}; std::atomic<float>* pEnergiAuto {}; std::atomic<float>* pEnergi {};
     std::atomic<float>* pSvang {}; std::atomic<float>* pPump {}; std::atomic<float>* pRot {};
     std::atomic<float>* pVolym {}; std::atomic<float>* pTempo {}; std::atomic<float>* pSpela {};
-    std::atomic<float>* pMidiUt {};
+    std::atomic<float>* pMidiUt {}; std::atomic<float>* pKanaler {};
+    std::atomic<float>* pEvighet {}; std::atomic<float>* pStilVandring {}; std::atomic<float>* pTonVandring {};
     std::array<std::atomic<float>*, kolv::kLanes> pLevel {}, pLock {};
 
     void readSettings();

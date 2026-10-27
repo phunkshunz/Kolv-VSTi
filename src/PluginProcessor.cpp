@@ -12,7 +12,8 @@ const int kLangdVal[] = { 64, 128, 192, 256, 512 };
 const juce::StringArray kRot { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
 juce::String laneId (const char* prefix, int lane) { return juce::String (prefix) + juce::String (lane); }
-int midiChannelFor (int lane) { return lane == Bass ? 1 : (lane == Stab ? 2 : 10); }
+// GM-läge: trummor på 10, bas 1, stab 2. Spårläge: ett spår per kanal (KICK 1 ... STAB 6).
+int midiChannelFor (int lane, bool perLane) { return perLane ? lane + 1 : (lane == Bass ? 1 : (lane == Stab ? 2 : 10)); }
 } // namespace
 
 juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout()
@@ -38,6 +39,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
                                                   AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " BPM"; })));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "spela", 1 }, "SPELA", false));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "midiUt", 1 }, "MIDI UT", true));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "kanaler", 1 }, "MIDI-KANALER",
+                                                   StringArray { String::fromUTF8 ("GM (trummor 10)"), String::fromUTF8 ("ETT PER SPÅR") }, 1));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "evighet", 1 }, "EVIGHET", true));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "stilVandring", 1 }, "STILVANDRING", true));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "tonVandring", 1 }, "TONVANDRING", true));
 
     for (int i = 0; i < kLanes; ++i)
     {
@@ -66,6 +72,10 @@ KolvProcessor::KolvProcessor()
     pTempo = apvts.getRawParameterValue ("tempo");
     pSpela = apvts.getRawParameterValue ("spela");
     pMidiUt = apvts.getRawParameterValue ("midiUt");
+    pKanaler = apvts.getRawParameterValue ("kanaler");
+    pEvighet = apvts.getRawParameterValue ("evighet");
+    pStilVandring = apvts.getRawParameterValue ("stilVandring");
+    pTonVandring = apvts.getRawParameterValue ("tonVandring");
     for (int i = 0; i < kLanes; ++i)
     {
         pLevel[(size_t) i] = apvts.getRawParameterValue (laneId ("lvl", i));
@@ -98,6 +108,9 @@ void KolvProcessor::readSettings()
     s.songBars = kLangdVal[juce::jlimit (0, 4, (int) pLangd->load())];
     s.energyAuto = pEnergiAuto->load() > 0.5f;
     s.energyManual = pEnergi->load();
+    s.eternity = pEvighet->load() > 0.5f;
+    s.styleWander = pStilVandring->load() > 0.5f;
+    s.keyWander = pTonVandring->load() > 0.5f;
     for (int i = 0; i < kLanes; ++i) s.locked[i] = pLock[(size_t) i]->load() > 0.5f;
 
     if (! settingsInit || ! s.sameStructure (lastSettings))
@@ -118,7 +131,7 @@ void KolvProcessor::readSettings()
 
 void KolvProcessor::emitMidi (juce::MidiBuffer& out, const Event& e, int offset)
 {
-    const int ch = midiChannelFor (e.lane);
+    const int ch = midiChannelFor (e.lane, pKanaler->load() > 0.5f);
     const auto vel = (juce::uint8) juce::jlimit (1, 127, juce::roundToInt (e.vel * 127.0f));
     auto add = [&] (int note)
     {
@@ -228,7 +241,7 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     else numPending = 0;
 
     live.playing.store (playing, std::memory_order_relaxed);
-    live.root.store (seq.rootNote, std::memory_order_relaxed);
+    live.root.store (seq.rootNote + seq.now().rootShift, std::memory_order_relaxed);
     publishLiveView ((long) std::floor ((ppq + numSamples / sr * bpm / 60.0) * 4.0));
 }
 
@@ -250,6 +263,11 @@ void KolvProcessor::publishLiveView (long globalStep)
     live.phase.store ((int) st.phase, std::memory_order_relaxed);
     live.energy.store (st.energy, std::memory_order_relaxed);
     live.style.store (st.style, std::memory_order_relaxed);
+    live.nextStyle.store (st.nextStyle, std::memory_order_relaxed);
+    live.arcStart.store (st.arcStart, std::memory_order_relaxed);
+    live.arc.store (st.arc, std::memory_order_relaxed);
+    live.density.store (st.density, std::memory_order_relaxed);
+    live.budget.store (st.budget, std::memory_order_relaxed);
 
     auto& c = seq.conductor();
     const int ns = juce::jmin (c.numSections(), kMaxSections);

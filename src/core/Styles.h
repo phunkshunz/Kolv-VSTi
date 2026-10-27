@@ -49,6 +49,7 @@ struct Style
     float dub;              // 0..1 delay-mängd på stabben
     float bright;           // 0..1 hats ljushet
     int8_t scale[8];        // bastoner som stilen använder vid tonbyte
+    int near[4];            // grannstilar som EVIGHET kan glida över i
 };
 
 // Lanes: KICK, HAT, CLICK, PERC, BAS, STAB
@@ -58,70 +59,70 @@ inline const Style kStyles[] = {
       { "", "..x.x.x.x.x.xxx.", "...x...x..x.x..x", "x.x.x.x.x.x.x.x.", ".x.x..x..x.x.x.x", "...x..x...x...x." },
       { { 16, 15, 0, 0 }, { 16, 12, 0, 0 }, { 5, 7, 3, 9 } },
       { 0, 3, 2.5f, 2.5f, 1.2f, 0.6f }, { 1, 2, 1.5f, 1, 1, 0.7f },
-      0.0f, 0.35f, 0.5f, 0.5f, { 0, 0, 0, 3, 7, 10, 12, -2 } },
+      0.0f, 0.35f, 0.5f, 0.5f, { 0, 0, 0, 3, 7, 10, 12, -2 }, { 1, 5, 7, 3 } },
 
     { "HYPNOS", "Plastikman: rimshot-cykler på 5 och 12, lätt shuffle, effekter som klipps", 128, 0.30f, 0.15f,
       { "X...x...x...x...", "..g...g...g...g.", "x....x...x..", "x.x..", "...x......x.....", "..........g....." },
       { "", "..x...x...x...x.", "x.xx.x.x.xx.x.x.", "xxxxxxxxxxxxxxxx", ".x.x..x..x.x.x.x", "..........x....." },
       { { 16, 0, 0, 0 }, { 12, 16, 10, 0 }, { 5, 12, 7, 0 } },
       { 0, 1.5f, 3, 3, 0.8f, 0.3f }, { 0.6f, 1.2f, 1.5f, 1.2f, 0.8f, 0.6f },
-      0.5f, 0.2f, 0.7f, 0.35f, { 0, 0, 0, 7, 12, 3, 0, 10 } },
+      0.5f, 0.2f, 0.7f, 0.35f, { 0, 0, 0, 7, 12, 3, 0, 10 }, { 0, 7, 2, 5 } },
 
     { "SPASTIK", "Hawtin perkussivt: 16-dels 909-hats, var fjärde sen, tät virvel", 127, 0.0f, 0.15f,
       { "X...x...x...x...", "xxxlxxxOxxxlxxxO", "x.xx..x.xx.x.xxx", "x..x...", ".......x........", "................" },
       { "", "xxxxxxxxxxxxxxxx", "xxxxxxxxxxxxxxxx", "x.x.x.x.x.x.x.x.", ".x....x....x....", "................" },
       { { 16, 0, 0, 0 }, { 16, 12, 0, 0 }, { 7, 5, 3, 0 } },
       { 0, 2, 3.5f, 2, 0.4f, 0.0f }, { 0.8f, 2, 1.5f, 0.5f, 1.5f, 0.3f },
-      0.25f, 0.45f, 0.2f, 0.7f, { 0, 0, 0, 0, 12, 0, 0, 0 } },
+      0.25f, 0.45f, 0.2f, 0.7f, { 0, 0, 0, 0, 12, 0, 0, 0 }, { 1, 4, 9, 8 } },
 
     { "MINIMAL NATION", "Robert Hood: bara trummor, bas och funk. Hitta groovet och stanna", 132, 0.20f, 0.10f,
       { "X...x...x...x...", "g.Og.gO.g.Og.gO.", "....x.......x...", "x..x.x", ".x.o..x..5.x..x.", "......g........." },
       { "", "xxx.xxx.xxx.xxx.", "....x...x...x..x", "x.x.x.x.x.x.x.x.", ".xxx.xxx.xxx.xxx", "......x.....x..." },
       { { 16, 0, 0, 0 }, { 16, 0, 0, 0 }, { 6, 3, 5, 0 } },
       { 0, 2.5f, 1.5f, 2, 2, 0.4f }, { 0.4f, 1.5f, 1, 0.6f, 1, 1.5f },
-      0.1f, 0.4f, 0.3f, 0.55f, { 0, 0, 12, 3, 7, 10, 0, -2 } },
+      0.1f, 0.4f, 0.3f, 0.55f, { 0, 0, 12, 3, 7, 10, 0, -2 }, { 0, 4, 8, 6 } },
 
     { "PURPOSE MAKER", "Jeff Mills-loop: offbeat öppen hat + ride, rullande toms, ingen swing", 136, 0.0f, 0.05f,
       { "X...x...x...x...", "..O...O...O...O.", "..g...g...g...g.", "xx.", ".x...x...x...x..", "................" },
       { "", "..x...x...x...x.", "x.x.x.x.x.x.x.x.", "xxxxxxxxxxxxxxxx", ".x.x.x.x.x.x.x.x", "................" },
       { { 16, 0, 0, 0 }, { 16, 0, 0, 0 }, { 3, 6, 5, 0 } },
       { 0, 1, 1.5f, 3.5f, 1, 0.0f }, { 1.5f, 1.5f, 0.3f, 1, 1.2f, 0.5f },
-      0.15f, 0.6f, 0.2f, 0.75f, { 0, 0, 0, 0, 12, 7, 0, 0 } },
+      0.15f, 0.6f, 0.2f, 0.75f, { 0, 0, 0, 0, 12, 7, 0, 0 }, { 3, 8, 9, 2 } },
 
     { "BASIC CHANNEL", "Dub: ingen swing, offbeat hat, clap 2 och 4, synkoperad stab i punkterad delay", 125, 0.0f, 0.05f,
       { "X...x...x...x...", "..O...O...O...O.", "....x.......x...", ".x.....x.x.....x", "..x.......x.....", "...x......x....." },
       { "", "..x...x...x...x.", "....x.......x...", ".x.x.x.x.x.x.x.x", ".xx..xx..xx..xx.", "..xx..x...xx..x." },
       { { 16, 0, 0, 0 }, { 16, 0, 0, 0 }, { 16, 0, 0, 0 } },
       { 0, 0.5f, 0.5f, 2, 1, 2.5f }, { 0.3f, 1, 0.8f, 0, 0.8f, 2.5f },
-      0.0f, 0.25f, 0.85f, 0.35f, { 0, 0, 0, 3, 7, 10, 0, 0 } },
+      0.0f, 0.25f, 0.85f, 0.35f, { 0, 0, 0, 3, 7, 10, 0, 0 }, { 0, 1, 6, 7 } },
 
     { "PERLON SKEV", "Villalobos-hållet: slagverket spelar melodi med basen, tung shuffle", 124, 0.50f, 0.30f,
       { "X...x...x...x...", "..g..g.g..g...g.", "...x.....x....x.", "x.3x..5.7", ".x.3...x.5...x..", "...........g...." },
       { "", "xxxxxxxxxxxxxxxx", "x.xx.xx.xx.xx.xx", "xxxxxxxxxxxxxxxx", ".xxx.xxx.xxx.xxx", "...x.......x...x" },
       { { 16, 15, 0, 0 }, { 16, 10, 12, 0 }, { 9, 7, 11, 13 } },
       { 0, 2, 2, 3, 1.5f, 0.3f }, { 0.8f, 1.5f, 2, 1, 1, 1.5f },
-      0.1f, 0.15f, 0.5f, 0.4f, { 0, 0, 3, 5, 7, 10, 12, -2 } },
+      0.1f, 0.15f, 0.5f, 0.4f, { 0, 0, 3, 5, 7, 10, 12, -2 }, { 5, 0, 3, 7 } },
 
     { "FASFÖRSKJUTNING", "Reich-teknik (Voigt, Surgeon): slingor av olika längd glider isär", 130, 0.0f, 0.05f,
       { "X...x...x...x...", "..x...x...x...x", "x..x.x..x...", "x..x.x.", ".x.....x..x.....", "......x........." },
       { "", "xxxxxxxxxxxxxxxx", "xxxxxxxxxxxxxxxx", "xxxxxxxxxxxxxxxx", ".x.x.x.x.x.x.x.x", "...x..x...x...x." },
       { { 15, 16, 17, 0 }, { 12, 10, 14, 0 }, { 7, 5, 9, 11 } },
       { 0, 2, 2, 2.5f, 1, 0.5f }, { 0.5f, 1, 0.5f, 2.5f, 0.5f, 0.5f },
-      0.0f, 0.3f, 0.5f, 0.5f, { 0, 0, 0, 7, 3, 12, 0, 0 } },
+      0.0f, 0.3f, 0.5f, 0.5f, { 0, 0, 0, 7, 3, 12, 0, 0 }, { 1, 0, 5, 2 } },
 
     { "SVENSK LOOP", "Stockholm 90-tal: tighta loopade hats, 3-stegs perc, rullande oktavbas", 133, 0.15f, 0.10f,
       { "X...x...x...x...", "x.O.x.O.x.O.x.Ox", "....x.......x.x.", "x..", ".xo..xo..xo..xo.", "......x.....x..." },
       { "", "xxxxxxxxxxxxxxxx", "....x...x...x.xx", "xxxxxxxxxxxxxxxx", ".xx..xx..xx..xx.", "...x..x...x.x..." },
       { { 16, 0, 0, 0 }, { 16, 12, 0, 0 }, { 3, 6, 5, 0 } },
       { 0, 2, 2, 2.5f, 1.5f, 0.8f }, { 1.2f, 1.5f, 0.8f, 0.8f, 1, 1 },
-      0.15f, 0.55f, 0.4f, 0.6f, { 0, 0, 12, 0, 7, 10, 3, 0 } },
+      0.15f, 0.55f, 0.4f, 0.6f, { 0, 0, 12, 0, 7, 10, 3, 0 }, { 4, 3, 9, 2 } },
 
     { "INDUSTRI", "Birken, Mord, Surgeon: hamrande offbeat-bas, tät metall-click, 3-stegs perc", 138, 0.0f, 0.08f,
       { "X...x...x...x...", "..X...X...X...X.", "x.x.xxx.x.x.xx.x", "x.x", "..x...x...x...x.", "................" },
       { "", "..x.x.x.x.x.x.x.", "xxxxxxxxxxxxxxxx", "xxxxxxxxxxxxxxxx", ".xx..xx..xx..xx.", "..x.......x....." },
       { { 16, 0, 0, 0 }, { 16, 12, 0, 0 }, { 3, 5, 7, 0 } },
       { 0, 1.5f, 3, 3, 1, 0.2f }, { 1.5f, 1.5f, 1, 1, 1.5f, 0.5f },
-      0.2f, 0.95f, 0.3f, 0.8f, { 0, 0, 0, 0, 12, 0, 1, 0 } },
+      0.2f, 0.95f, 0.3f, 0.8f, { 0, 0, 0, 0, 12, 0, 1, 0 }, { 4, 8, 2, 7 } },
 };
 
 constexpr int kNumStyles = (int) (sizeof (kStyles) / sizeof (kStyles[0]));

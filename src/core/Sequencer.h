@@ -57,7 +57,7 @@ public:
         wasPlaying = true;
 
         // Kandidatsteg: allt som kan landa i [p0, p1) efter senförskjutning (max 0.45 + 0.25 + stabdrift)
-        constexpr double maxLate = 0.9;
+        constexpr double maxLate = 1.0;
         const long k0 = (long) std::floor (p0 - maxLate);
         const long k1 = (long) std::floor (p1);
 
@@ -81,7 +81,7 @@ public:
                 }
 
                 double late = s.micro;
-                if ((k & 1) == 1 && l != Kick) late += 0.25 * std::min (1.0f, swing + styleAt (st.style).swing);
+                if ((k & 1) == 1 && l != Kick) late += 0.25 * std::min (1.0f, swing + settings.styleRef (st.style).swing + st.swingMod);
                 if (l == Stab) late += st.stabDrift;
 
                 const double t = (double) k + late;
@@ -93,7 +93,7 @@ public:
                 e.lane = l;
                 e.accent = s.accent;
                 e.vel = velocityFor (l, s, st);
-                e.note = noteFor (l, s);
+                e.note = noteFor (l, s, st);
                 e.gate = (int) (gateSteps (l, s) / stepsPerSample);
                 out[n++] = e;
             }
@@ -148,13 +148,13 @@ private:
         return std::clamp (v, 0.05f, 1.0f);
     }
 
-    int noteFor (int l, const Step& s) const noexcept
+    int noteFor (int l, const Step& s, const BarState& st) const noexcept
     {
         switch (l)
         {
-            case Bass: return std::clamp (rootNote + s.note, 24, 72);
+            case Bass: return std::clamp (rootNote + st.rootShift + s.note, 24, 72);
             case Perc: return std::clamp (75 + s.note, 40, 110); // perc-melodi (Perlon)
-            case Stab: return std::clamp (rootNote + 12, 36, 84); // ackordets grundton, motorn bygger m7
+            case Stab: return std::clamp (rootNote + st.rootShift + 12, 36, 84); // ackordets grundton, motorn bygger m7
             case Hat:  return s.accent ? 46 : 42;
             default:   return noteForLane (l);
         }

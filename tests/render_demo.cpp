@@ -10,6 +10,7 @@
 #include <fstream>
 #include <random>
 #include <vector>
+#include <algorithm>
 
 using namespace kolv;
 
@@ -114,6 +115,52 @@ int main (int argc, char** argv)
                 eq = x.lanes[l].steps[i].on == y.lanes[l].steps[i].on && x.lanes[l].steps[i].micro == y.lanes[l].steps[i].micro;
         }
         std::printf ("HOPP  takt 40 direkt == spelad fram -> %s\n", eq ? "OK" : "FEL");
+        fails += eq ? 0 : 1;
+    }
+
+    // 2b) EVIGHET: två timmar framåt — unika fraser, stilbyten, tonarter, budget, hopp långt fram
+    {
+        Settings es; es.seed = seed; es.phraseBars = 8; es.songBars = 128; es.kaos = 0.4f;
+        Conductor c;
+        const long bars = 3800; // ~2 h vid 126 BPM
+        std::vector<uint64_t> fps;
+        int styleChanges = 0, keyChanges = 0, overBudget = 0, lastStyle = -1, lastKey = 0;
+        for (long bb = 0; bb < bars; ++bb)
+        {
+            const auto& st = c.stateForBar (bb, es);
+            if (bb % 8 == 7)
+            {
+                uint64_t h = (uint64_t) st.rootShift * 31 + (uint64_t) st.style;
+                for (int l = 0; l < kLanes; ++l)
+                {
+                    h = hashOf (h, (uint64_t) st.lanes[l].length, st.active[l]);
+                    for (int i = 0; i < st.lanes[l].length; ++i)
+                        if (st.lanes[l].steps[i].on) h = hashOf (h, (uint64_t) i, (uint64_t) (st.lanes[l].steps[i].note + 64 + l * 100));
+                }
+                fps.push_back (h);
+                if (st.budget > 0 && st.density > st.budget + 2) ++overBudget;
+            }
+            if (st.style != lastStyle) { if (lastStyle >= 0) ++styleChanges; lastStyle = st.style; }
+            if (st.rootShift != lastKey) { ++keyChanges; lastKey = st.rootShift; }
+        }
+        std::vector<uint64_t> u = fps; std::sort (u.begin(), u.end()); u.erase (std::unique (u.begin(), u.end()), u.end());
+        // längsta exakt upprepade sekvens av 4 fraser (32 takter)
+        int repeats32 = 0;
+        for (size_t i = 0; i + 4 <= fps.size(); ++i)
+            for (size_t j = i + 4; j + 4 <= fps.size() && j < i + 200; ++j)
+                if (std::equal (fps.begin() + (long) i, fps.begin() + (long) i + 4, fps.begin() + (long) j)) { ++repeats32; break; }
+        std::printf ("EVIG  %ld takter: %zu fraser, %zu unika (%.0f%%), stilbyten %d, tonbyten %d, över budget %d, upprepade 32-taktsblock %d\n",
+                     bars, fps.size(), u.size(), 100.0 * u.size() / fps.size(), styleChanges, keyChanges, overBudget, repeats32);
+        if (u.size() < fps.size() * 7 / 10) ++fails;
+
+        Conductor d; d.stateForBar (10, es);
+        const auto& far = d.stateForBar (3000, es);
+        Conductor e2; for (long bb = 0; bb <= 3000; ++bb) e2.stateForBar (bb, es);
+        const auto& seqS = e2.stateForBar (3000, es);
+        bool eq = far.style == seqS.style && far.rootShift == seqS.rootShift && far.arc == seqS.arc;
+        for (int l = 0; l < kLanes && eq; ++l)
+            for (int i = 0; i < kMaxSteps && eq; ++i) eq = far.lanes[l].steps[i].on == seqS.lanes[l].steps[i].on;
+        std::printf ("EVIG  hopp till takt 3000 (båge %d) == spelad fram -> %s\n", far.arc, eq ? "OK" : "FEL");
         fails += eq ? 0 : 1;
     }
 

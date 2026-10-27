@@ -5,11 +5,15 @@
 // Principer:
 //  * Kicken är lagen: muteras aldrig, bara tystas i DROPP.
 //  * Max en förändring per fras (4/8/16/32 takter) — det är det som ger hypnosen. KAOS lägger till fler.
-//  * Mutationerna följer STILENS grammatik (Styles.h): bara tillåtna steg fylls i, bara stilens
-//    polymeter-längder används, bara stilens bastoner. Så blir det techno och inte brus.
-//  * Klang ändras ofta (makron vandrar varje takt), toner sällan (bas byter ton högst var fjärde fras).
-//  * Allt är deterministiskt: tillståndet för takt N = f(seed, stil, N). Hoppar du i tidslinjen
-//    spelas historiken om från takt 0 (billigt: fasta arrayer, inga allokeringar).
+//  * Mutationerna följer STILENS grammatik (Styles.h). Mönstret dras tillbaka mot stilens grund
+//    ju längre det vandrat (gravitation): saker lämnar och kommer tillbaka.
+//  * EVIGHET: när en båge tar slut föds en ny ur seed + varvnummer. Stilen kan glida över i en
+//    granne (ett spår per fras, som en DJ-mix) och grundtonen kan vandra en kvart eller kvint.
+//  * Primtalscykler (7, 11, 13, 17, 19, 23 takter) på klang och sväng: helheten upprepas aldrig.
+//  * Densitetsbudget: less is more som regel. Ett spår som tar plats tvingar ett annat att lämna.
+//  * Antirepetition: en fras som redan låtit exakt så nyligen tvingas mutera vidare.
+//  * Allt är deterministiskt: tillståndet för takt N = f(inställningar, N). Hopp i tidslinjen
+//    spelar om historiken från takt 0 (billigt: fasta arrayer, inga allokeringar).
 
 #include "Rng.h"
 #include "Styles.h"
@@ -24,6 +28,7 @@ enum Lane : int { Kick = 0, Hat, Click, Perc, Bass, Stab, kLanes };
 constexpr int kMaxSteps = 32;
 constexpr int kMacros = 4;
 constexpr int kMaxSections = 64;
+constexpr int kMaxPins = 32;
 
 inline const char* laneName (int l) noexcept
 {
@@ -66,45 +71,77 @@ struct LaneGenome
 struct Section
 {
     Phase phase = Phase::Groove;
-    int startBar = 0;
+    int startBar = 0;   // relativt bågens start
     int bars = 16;
+};
+
+// GILLA: ett fäst läge. Från takten 'bar' blir dessa mönster den nya grunden allt kretsar kring.
+struct Pin
+{
+    long bar = 0;
+    LaneGenome lanes[kLanes];
 };
 
 struct Settings
 {
     uint32_t seed = 126;
-    int style = -1;         // -1 = seeden väljer stil
-    int phraseBars = 8;     // en mutation per fras
-    int songBars = 128;     // låtens båge; efter det fortsätter den i loopande bågar
-    float kaos = 0.35f;     // 0..1
+    int style = -1;          // -1 = seeden väljer, kNumStyles = LÄRD (custom)
+    int phraseBars = 8;      // en mutation per fras
+    int songBars = 128;      // längd per båge
+    float kaos = 0.35f;      // 0..1
     bool energyAuto = true;
     float energyManual = 0.6f;
+    bool eternity = true;    // nya bågar i stället för loop
+    bool styleWander = true; // stilen glider vidare mellan bågar (bara när STIL = AUTO)
+    bool keyWander = true;   // grundtonen vandrar mellan bågar
     bool locked[kLanes] = {};
+
+    const Style* custom = nullptr;  // LÄRD stil (ägs av pluginet)
+    uint32_t customVersion = 0;
+    const Pin* pins = nullptr;      // sorterade på takt
+    int numPins = 0;
+    uint32_t pinsVersion = 0;
 
     bool sameStructure (const Settings& o) const noexcept
     {
-        return seed == o.seed && style == o.style && phraseBars == o.phraseBars && songBars == o.songBars;
+        return seed == o.seed && style == o.style && phraseBars == o.phraseBars && songBars == o.songBars
+            && eternity == o.eternity && styleWander == o.styleWander && keyWander == o.keyWander
+            && customVersion == o.customVersion && pinsVersion == o.pinsVersion && custom == o.custom;
     }
 
     int resolvedStyle() const noexcept
     {
+        if (style == kNumStyles && custom != nullptr) return kNumStyles;
         return style >= 0 ? style % kNumStyles : (int) (hashOf (seed, 0x57) % (uint64_t) kNumStyles);
+    }
+
+    const Style& styleRef (int idx) const noexcept
+    {
+        if (idx == kNumStyles && custom != nullptr) return *custom;
+        return styleAt (idx);
     }
 };
 
 struct BarState
 {
     long bar = -1;
-    int style = 0;
+    int style = 0;           // aktuell (global) stil
+    int nextStyle = -1;      // stil som håller på att mixas in (-1 = ingen)
     LaneGenome lanes[kLanes];
     bool active[kLanes] = {};
-    float macro[kLanes][kMacros] = {};
+    float macro[kLanes][kMacros] = {};  // ut till motorerna (vandring + primtalscykler)
     float energy = 0.5f;
     Phase phase = Phase::Intro;
-    int sectionIndex = 0;
-    float stabDrift = 0.0f; // extra sen-förskjutning för stabben, i steg
-    int cutLane = -1;       // spår som är bortklippt en fras (Hawtin-mute)
+    int arc = 0;             // bågens nummer (0 = första, med intro)
+    long arcStart = 0;       // takt där bågen började
+    int arcBars = 1;
+    float stabDrift = 0.0f;  // extra sen-förskjutning för stabben, i steg
+    float swingMod = 0.0f;   // primtalssväng (läggs till)
+    int rootShift = 0;       // tonartsvandring i halvtoner
+    int cutLane = -1;        // spår som är bortklippt en fras (Hawtin-mute)
     long cutUntil = -1;
+    int density = 0;         // slag per takt (utom kick)
+    int budget = 0;
 };
 
 class Conductor
@@ -118,15 +155,14 @@ public:
         if (! built || ! s.sameStructure (used))
         {
             used = s;
-            style = &styleAt (s.resolvedStyle());
-            buildSections();
-            seedGenome();
+            buildArc (0, sec0, nSec0, arc0Len);
+            reset();
             built = true;
         }
         used = s; // KAOS, lås, energi gäller framåt
 
         if (bar == state.bar) return state;
-        if (bar != state.bar + 1) seedGenome(); // hopp i tidslinjen: spela om från noll
+        if (bar != state.bar + 1) reset(); // hopp i tidslinjen: spela om från noll
 
         while (state.bar < bar)
             advance();
@@ -134,44 +170,65 @@ public:
         return state;
     }
 
-    int numSections() const noexcept { return nSections; }
-    const Section& section (int i) const noexcept { return sections[std::clamp (i, 0, kMaxSections - 1)]; }
-    int arcBars() const noexcept { return arcLength; }
-    const Style& currentStyle() const noexcept { return style ? *style : kStyles[0]; }
+    // Aktuell båge (för GUI)
+    int numSections() const noexcept { return curArc == 0 ? nSec0 : nSecC; }
+    const Section& section (int i) const noexcept
+    {
+        const Section* s = curArc == 0 ? sec0 : secC;
+        return s[std::clamp (i, 0, kMaxSections - 1)];
+    }
+    int arcBars() const noexcept { return state.arcBars; }
 
 private:
     Settings used;
-    const Style* style = nullptr;
     BarState state;
-    Section sections[kMaxSections];
+
+    Section sec0[kMaxSections];  // första bågen (med intro)
+    int nSec0 = 0, arc0Len = 0;
+    Section secC[kMaxSections];  // aktuell båge efter den första
+    int nSecC = 0, arcCLen = 0;
+    int curArc = 0;
+
+    const Style* laneStyle[kLanes] = {};
+    const Style* gStyle = nullptr;
+    LaneGenome base[kLanes];      // attraktorn allt kretsar kring
+    float walk[kLanes][kMacros] = {};
     float center[kLanes][kMacros] = {};
-    LaneGenome base[kLanes];   // stilens grundmönster: attraktorn allt kretsar kring
-    int nSections = 0;
-    int arcLength = 0;
+    uint64_t phraseFp[16] = {};
+    int fpPos = 0;
+    int pinIdx = 0;
     bool built = false;
 
-    // ---------------- Låtens båge ----------------
-    void buildSections() noexcept
+    // ---------------- Bågar ----------------
+    int eternalArcLen() const noexcept
     {
-        Rng r (hashOf (used.seed, 0xA4C));
         const int phrase = std::max (1, used.phraseBars);
-        const int target = std::max (phrase * 4, used.songBars);
+        return std::max (phrase * 8, (std::max (64, used.songBars) / phrase) * phrase);
+    }
+
+    void buildArc (int arc, Section* out, int& n, int& total) noexcept
+    {
+        Rng r (hashOf (used.seed, 0xA4C, (uint64_t) arc));
+        const int phrase = std::max (1, used.phraseBars);
+        const bool first = arc == 0;
+        const int target = first ? std::max (phrase * 4, used.songBars) : eternalArcLen();
         auto len = [&] (int minPhr, int maxPhr) { return phrase * r.range (minPhr, maxPhr); };
 
-        nSections = 0;
+        n = 0;
         int pos = 0;
         auto push = [&] (Phase p, int bars)
         {
-            if (nSections >= kMaxSections - 1) return;
+            if (n >= kMaxSections - 1) return;
             bars = std::max (phrase, (bars / phrase) * phrase);
-            sections[nSections++] = { p, pos, bars };
+            if (! first) bars = std::min (bars, target - pos);
+            if (bars <= 0) return;
+            out[n++] = { p, pos, bars };
             pos += bars;
         };
 
-        // Ingen vers/refräng. Markov-kedja mellan tillstånd.
-        push (Phase::Intro, std::max (16, len (2, 3)));
         Phase p = Phase::Groove;
-        while (pos < target - 16 && nSections < kMaxSections - 2)
+        if (first) push (Phase::Intro, std::max (16, len (2, 3)));
+        while (pos < target - phrase * 2 && n < kMaxSections - 2)
         {
             switch (p)
             {
@@ -181,30 +238,31 @@ private:
                 default:             push (Phase::Groove, 16);            p = Phase::Tension; break;
             }
         }
-        push (Phase::Release, std::max (16, target - pos));
-        arcLength = pos;
+        if (first) push (Phase::Release, std::max (16, target - pos));
+        else if (target - pos > 0) push (r.chance (0.5f) ? Phase::Release : Phase::Groove, target - pos);
+        total = std::max (1, pos);
     }
 
-    // Efter låtens slut loopar bågen från första GROOVE (aldrig ny intro mitt i natten).
-    int sectionFor (long bar, float& t) const noexcept
+    // Var i tiden är vi? Ger båge, takt i bågen och sektion.
+    void locate (long bar, int& arc, long& arcStart, int& arcLen) const noexcept
     {
-        long b = bar;
-        if (b >= arcLength && nSections > 1)
+        if (bar < arc0Len) { arc = 0; arcStart = 0; arcLen = arc0Len; return; }
+        if (used.eternity)
         {
-            const long loopStart = sections[1].startBar;
-            const long loopLen = std::max (1L, (long) arcLength - loopStart);
-            b = loopStart + (b - arcLength) % loopLen;
+            const int L = eternalArcLen();
+            const long k = (bar - arc0Len) / L;
+            arc = 1 + (int) std::min<long> (k, 1000000L);
+            arcStart = arc0Len + k * L;
+            arcLen = L;
+            return;
         }
-        for (int i = nSections - 1; i >= 0; --i)
-        {
-            if (b >= sections[i].startBar)
-            {
-                t = (float) (b - sections[i].startBar) / (float) std::max (1, sections[i].bars);
-                return i;
-            }
-        }
-        t = 0.0f;
-        return 0;
+        // utan EVIGHET: loopa första bågen från första GROOVE
+        const long loopStart = nSec0 > 1 ? sec0[1].startBar : 0;
+        const long loopLen = std::max (1L, (long) arc0Len - loopStart);
+        const long k = (bar - arc0Len) / loopLen;
+        arc = 0;
+        arcStart = arc0Len + k * loopLen - loopStart;
+        arcLen = arc0Len;
     }
 
     static float energyOf (Phase p, float t) noexcept
@@ -220,7 +278,7 @@ private:
         }
     }
 
-    // ---------------- Grundmönstret från stilen ----------------
+    // ---------------- Mönster ur stil ----------------
     static void parse (LaneGenome& g, const char* pat) noexcept
     {
         g = LaneGenome {};
@@ -244,36 +302,56 @@ private:
         }
     }
 
-    void seedGenome() noexcept
+    void setGlobalStyle (int idx) noexcept
     {
-        BarState fresh;
-        fresh.style = used.resolvedStyle();
-        for (int l = 0; l < kLanes; ++l) { parse (fresh.lanes[l], style->pattern[l]); base[l] = fresh.lanes[l]; }
-
-        // stilens klangtendenser
+        state.style = idx;
+        gStyle = &used.styleRef (idx);
         for (int l = 0; l < kLanes; ++l)
             for (int m = 0; m < kMacros; ++m)
                 center[l][m] = 0.5f;
-        center[Kick][3] = style->drive;
-        center[Bass][2] = style->drive;
-        center[Stab][1] = style->dub;
-        center[Stab][2] = style->dub;
-        center[Hat][1] = style->bright;
-        center[Click][3] = 0.3f + 0.5f * style->drive;
+        center[Kick][3] = gStyle->drive;
+        center[Bass][2] = gStyle->drive;
+        center[Stab][1] = gStyle->dub;
+        center[Stab][2] = gStyle->dub;
+        center[Hat][1] = gStyle->bright;
+        center[Click][3] = 0.3f + 0.5f * gStyle->drive;
+    }
 
+    void adoptLane (int l, int styleIdx) noexcept
+    {
+        const Style& s = used.styleRef (styleIdx);
+        laneStyle[l] = &s;
+        parse (base[l], s.pattern[l]);
+        if (! used.locked[l]) state.lanes[l] = base[l];
+    }
+
+    void reset() noexcept
+    {
+        state = BarState {};
+        curArc = 0;
+        fpPos = 0;
+        pinIdx = 0;
+        for (auto& f : phraseFp) f = 0;
+
+        const int st = used.resolvedStyle();
+        setGlobalStyle (st);
+        for (int l = 0; l < kLanes; ++l)
+        {
+            laneStyle[l] = gStyle;
+            parse (base[l], gStyle->pattern[l]);
+            state.lanes[l] = base[l];
+        }
         for (int l = 0; l < kLanes; ++l)
             for (int m = 0; m < kMacros; ++m)
-                fresh.macro[l][m] = center[l][m];
+                walk[l][m] = center[l][m];
 
-        fresh.bar = -1;
-        state = fresh;
-
-        // Varje seed får sitt eget utgångsläge inom stilen: 2 förmutationer.
+        // Varje seed får sitt eget utgångsläge inom stilen
         for (int i = 0; i < 2; ++i)
         {
             Rng r (hashOf (used.seed, 0x5EED, (uint64_t) i));
-            mutateOnce (r, 0.4f, true);
+            mutateOnce (r, 0.4f, true, true);
         }
+        state.bar = -1;
     }
 
     // ---------------- En takt framåt ----------------
@@ -282,14 +360,47 @@ private:
         const long bar = state.bar + 1;
         const int phrase = std::max (1, used.phraseBars);
 
-        float t = 0.0f;
-        const int si = sectionFor (bar, t);
-        const Phase ph = sections[si].phase;
-        state.sectionIndex = si;
+        int arc; long arcStart; int arcLen;
+        locate (bar, arc, arcStart, arcLen);
+        if (arc != curArc && arc > 0)
+        {
+            buildArc (arc, secC, nSecC, arcCLen);
+            beginArc (arc);
+        }
+        curArc = arc;
+        state.arc = arc;
+        state.arcStart = arcStart;
+        state.arcBars = arcLen;
+        const long local = bar - arcStart;
+
+        const Section* secs = arc == 0 ? sec0 : secC;
+        const int ns = arc == 0 ? nSec0 : nSecC;
+        int si = 0;
+        for (int i = ns - 1; i >= 0; --i) if (local >= secs[i].startBar) { si = i; break; }
+        const float t = (float) (local - secs[si].startBar) / (float) std::max (1, secs[si].bars);
+        const Phase ph = secs[si].phase;
         state.phase = ph;
 
         const float e = used.energyAuto ? energyOf (ph, t) : std::clamp (used.energyManual, 0.0f, 1.0f);
         state.energy = e;
+
+        // Stilmix: ett spår per fras byter till den nya stilen (bas sist, kick först)
+        if (state.nextStyle >= 0 && local % phrase == 0)
+        {
+            static const int order[] = { Kick, Perc, Click, Hat, Stab, Bass };
+            const int k = (int) (local / phrase);
+            if (k < 6) adoptLane (order[k], state.nextStyle);
+            if (k == 2) setGlobalStyle (state.nextStyle);
+            if (k >= 5) state.nextStyle = -1;
+        }
+
+        // GILLA-fästen
+        while (used.pins != nullptr && pinIdx < used.numPins && used.pins[pinIdx].bar <= bar)
+        {
+            if (used.pins[pinIdx].bar == bar)
+                for (int l = 0; l < kLanes; ++l) { base[l] = used.pins[pinIdx].lanes[l]; state.lanes[l] = base[l]; }
+            ++pinIdx;
+        }
 
         // Mutationer på frasgränser (aldrig takt 0)
         if (bar > 0 && bar % phrase == 0)
@@ -300,10 +411,17 @@ private:
             if (used.kaos > 0.85f && r.chance (used.kaos)) ++n;
             const bool tonal = (bar / phrase) % 4 == 3; // tonbyte högst var fjärde fras
             for (int i = 0; i < n; ++i)
-                mutateOnce (r, used.kaos, tonal && i == 0);
+                mutateOnce (r, used.kaos, tonal && i == 0, false);
+
+            enforceBudget (e, r);
+
+            // Antirepetition: har exakt denna fras låtit nyligen? Tvinga vidare.
+            for (int tries = 0; tries < 3 && seenRecently (fingerprint()); ++tries)
+                mutateOnce (r, std::max (0.5f, used.kaos), false, true);
+            phraseFp[fpPos++ % 16] = fingerprint();
 
             // Hawtin-klipp: ett spår försvinner en hel fras och kommer tillbaka
-            if (r.chance (style->cutChance * (0.5f + used.kaos)))
+            if (r.chance (gStyle->cutChance * (0.5f + used.kaos)))
             {
                 static const int cuttable[] = { Hat, Click, Perc, Stab };
                 const int l = cuttable[r.range (0, 3)];
@@ -322,25 +440,113 @@ private:
         state.active[Stab]  = true;
         if (state.cutLane >= 0) state.active[state.cutLane] = false;
 
-        // Klangmakron: slumpvandring varje takt, dras mot energin (makro 0) och stilens tendens (övriga)
+        // Klang: slumpvandring varje takt + primtalscykler per spår
         Rng w (hashOf (used.seed, (uint64_t) bar, 0x3A));
         const float step = 0.025f * (0.4f + used.kaos);
+        static const float primes[kLanes][kMacros] = {
+            { 7, 23, 29, 31 }, { 11, 13, 37, 41 }, { 13, 17, 43, 47 },
+            { 17, 19, 53, 59 }, { 19, 7, 61, 67 }, { 23, 11, 71, 73 } };
         for (int l = 0; l < kLanes; ++l)
         {
-            if (used.locked[l]) continue;
             for (int m = 0; m < kMacros; ++m)
             {
-                float v = state.macro[l][m] + w.bi() * step;
-                v += ((m == 0 ? e : center[l][m]) - v) * (m == 0 ? 0.08f : 0.03f);
-                state.macro[l][m] = std::clamp (v, 0.0f, 1.0f);
+                if (! used.locked[l])
+                {
+                    float v = walk[l][m] + w.bi() * step;
+                    v += ((m == 0 ? e : center[l][m]) - v) * (m == 0 ? 0.08f : 0.03f);
+                    walk[l][m] = std::clamp (v, 0.0f, 1.0f);
+                }
+                const float lfo = used.locked[l] ? 0.0f : 0.07f * std::sin (6.2831853f * (float) bar / primes[l][m]);
+                state.macro[l][m] = std::clamp (walk[l][m] + lfo, 0.0f, 1.0f);
             }
         }
         if (drop) state.macro[Stab][1] = std::max (state.macro[Stab][1], 0.8f); // dub-svans i droppet
 
-        // Stabben driver sent i en 11-taktscykel, så långt stilen tillåter
-        state.stabDrift = style->microMax * (0.5f + 0.5f * std::sin (6.2831853f * (float) bar / 11.0f));
-
+        state.stabDrift = gStyle->microMax * (0.5f + 0.5f * std::sin (6.2831853f * (float) bar / 11.0f));
+        state.swingMod = 0.12f * std::max (0.0f, (float) std::sin (6.2831853f * (float) bar / 13.0f));
+        state.density = densityOf();
         state.bar = bar;
+    }
+
+    // Ny båge: kanske ny stil (granne) och ny grundton
+    void beginArc (int arc) noexcept
+    {
+        Rng r (hashOf (used.seed, (uint64_t) arc, 0x5717));
+        if (used.style < 0 && used.styleWander && state.style < kNumStyles && r.chance (0.7f))
+        {
+            const Style& cur = styleAt (state.style);
+            const int nb = cur.near[r.range (0, 3)];
+            if (nb >= 0 && nb < kNumStyles && nb != state.style) state.nextStyle = nb;
+        }
+        if (used.keyWander && r.chance (0.6f))
+        {
+            static const int moves[] = { 5, -5, 7, -7 };
+            int s = state.rootShift + moves[r.range (0, 3)];
+            while (s > 6) s -= 12;
+            while (s < -5) s += 12;
+            state.rootShift = s;
+        }
+    }
+
+    // ---------------- Budget och minne ----------------
+    int laneDensity (int l) const noexcept
+    {
+        const auto& g = state.lanes[l];
+        return (g.count() * 16 + g.length / 2) / std::max (1, g.length);
+    }
+
+    int densityOf() const noexcept
+    {
+        int d = 0;
+        for (int l = Hat; l < kLanes; ++l) d += laneDensity (l);
+        return d;
+    }
+
+    void enforceBudget (float e, Rng& r) noexcept
+    {
+        const int budget = (int) std::lround (9.0f + 15.0f * e + 6.0f * used.kaos);
+        state.budget = budget;
+        for (int guard = 0; guard < 24 && densityOf() > budget; ++guard)
+        {
+            int worst = -1, wd = 0;
+            for (int l : { (int) Hat, (int) Click, (int) Perc })
+                if (! used.locked[l] && laneDensity (l) > wd) { wd = laneDensity (l); worst = l; }
+            if (worst < 0) return;
+            auto& g = state.lanes[worst];
+            // ta bort den svagaste noten som inte hör till grunden; annars den svagaste
+            int pick = -1, low = 999;
+            for (int pass = 0; pass < 2 && pick < 0; ++pass)
+                for (int i = 0; i < g.length; ++i)
+                {
+                    if (! g.steps[i].on) continue;
+                    const bool inBase = i < base[worst].length && base[worst].steps[i].on;
+                    if (pass == 0 && inBase) continue;
+                    const int v = g.steps[i].vel + (r.chance (0.5f) ? 1 : 0);
+                    if (v < low) { low = v; pick = i; }
+                }
+            if (pick < 0 || g.count() <= 1) return;
+            g.steps[pick].on = false;
+        }
+    }
+
+    uint64_t fingerprint() const noexcept
+    {
+        uint64_t h = 0x9E37;
+        for (int l = 0; l < kLanes; ++l)
+        {
+            const auto& g = state.lanes[l];
+            h = hashOf (h, (uint64_t) g.length, (uint64_t) l);
+            for (int i = 0; i < g.length; ++i)
+                if (g.steps[i].on) h = hashOf (h, (uint64_t) i, (uint64_t) (g.steps[i].note + 64));
+        }
+        return h;
+    }
+
+    bool seenRecently (uint64_t fp) const noexcept
+    {
+        const int n = std::min (fpPos, 16);
+        for (int i = 0; i < n; ++i) if (phraseFp[i] == fp) return true;
+        return false;
     }
 
     // ---------------- Mutationsoperatorer (styrda av stilen) ----------------
@@ -362,24 +568,23 @@ private:
         return N - 1;
     }
 
-    void mutateOnce (Rng& r, float kaos, bool allowTonal) noexcept
+    void mutateOnce (Rng& r, float kaos, bool allowTonal, bool noHome) noexcept
     {
         float lw[kLanes];
-        for (int l = 0; l < kLanes; ++l) lw[l] = (used.locked[l] || l == Kick) ? 0.0f : style->laneWeight[l];
+        for (int l = 0; l < kLanes; ++l) lw[l] = (used.locked[l] || l == Kick) ? 0.0f : gStyle->laneWeight[l];
         const int lane = pickWeighted (r, lw);
         if (lane < 0) return;
 
         float ow[6];
-        for (int i = 0; i < 6; ++i) ow[i] = style->opWeight[i];
+        for (int i = 0; i < 6; ++i) ow[i] = gStyle->opWeight[i];
         if (! allowTonal && lane != Stab) ow[5] = 0.0f;
         const int op = pickWeighted (r, ow);
 
         auto& g = state.lanes[lane];
 
-        // Gravitation: ju längre spåret har vandrat från stilens grundmönster, desto troligare att det
-        // tar ett steg hemåt. Saker lämnar och kommer tillbaka — det är hypnos, inte drift.
+        // Gravitation: ju längre från grunden, desto troligare ett steg hemåt
         const int dist = distance (g, base[lane]);
-        if (r.chance (std::min (0.85f, (0.08f + 0.09f * (float) dist) * (1.2f - 0.6f * kaos))))
+        if (! noHome && r.chance (std::min (0.85f, (0.08f + 0.09f * (float) dist) * (1.2f - 0.6f * kaos))))
         {
             home (g, base[lane], r);
             return;
@@ -389,12 +594,12 @@ private:
         {
             case 0: rotate (g, r.chance (0.5f) ? 1 : -1, lane); break;
             case 1: toggleGhost (g, r, lane); break;
-            case 2: nudgeMicro (g, r, kaos); break;
+            case 2: nudgeMicro (g, r, kaos, lane); break;
             case 3: changeLength (g, r, lane); break;
             case 4: changeProb (g, r, lane); break;
             case 5:
                 if (lane == Stab) moveStab (g, r);
-                else if (lane == Bass || lane == Perc) changeNote (g, r);
+                else if (lane == Bass || lane == Perc) changeNote (g, r, lane);
                 else toggleGhost (g, r, lane);
                 break;
             default: break;
@@ -429,9 +634,9 @@ private:
         if (g.length != b.length) resize (g, b.length);
     }
 
-    void rotate (LaneGenome& g, int dir, int lane) const noexcept
+    static void rotate (LaneGenome& g, int dir, int lane) noexcept
     {
-        // bara polymeter-slingorna roteras; hats, bas och stab ska ligga kvar i sina rum (offbeat är heligt)
+        // bara polymeter-slingorna roteras; hats, bas och stab ligger kvar i sina rum
         if (lane != Perc && lane != Click) return;
         Step tmp[kMaxSteps];
         const int n = g.length;
@@ -441,8 +646,9 @@ private:
 
     void toggleGhost (LaneGenome& g, Rng& r, int lane) const noexcept
     {
+        const Style& ls = *laneStyle[lane];
         const int n = g.length;
-        const int minHits = lane == Bass ? 1 : (lane == Stab ? 0 : 1);
+        const int minHits = lane == Stab ? 0 : 1;
         const int maxHits = lane == Stab ? 2 : (lane == Bass ? 6 : n * 3 / 4);
         const int c = g.count();
         const bool add = c <= minHits || (c < maxHits && r.chance (0.55f));
@@ -453,7 +659,7 @@ private:
             auto& s = g.steps[i];
             if (add)
             {
-                if (s.on || ! slotAllowed (*style, lane, i)) continue;
+                if (s.on || ! slotAllowed (ls, lane, i)) continue;
                 if (lane == Bass && isKickSlot (i)) continue;
                 s = Step {};
                 s.on = true;
@@ -468,9 +674,9 @@ private:
         }
     }
 
-    void nudgeMicro (LaneGenome& g, Rng& r, float kaos) const noexcept
+    void nudgeMicro (LaneGenome& g, Rng& r, float kaos, int lane) const noexcept
     {
-        const float maxLate = std::max (0.02f, style->microMax);
+        const float maxLate = std::max (0.02f, laneStyle[lane]->microMax);
         for (int tries = 0; tries < 16; ++tries)
         {
             auto& s = g.steps[r.range (0, g.length - 1)];
@@ -485,7 +691,7 @@ private:
         const int row = lane == Hat ? 0 : (lane == Click ? 1 : (lane == Perc ? 2 : -1));
         if (row < 0) return;
         int opts[4], n = 0;
-        for (int v : style->lens[row]) if (v >= 3) opts[n++] = v;
+        for (int v : laneStyle[lane]->lens[row]) if (v >= 3) opts[n++] = v;
         if (n == 0) return;
         resize (g, opts[r.range (0, n - 1)]);
     }
@@ -510,13 +716,13 @@ private:
         }
     }
 
-    void changeNote (LaneGenome& g, Rng& r) const noexcept
+    void changeNote (LaneGenome& g, Rng& r, int lane) const noexcept
     {
         for (int tries = 0; tries < 16; ++tries)
         {
             auto& s = g.steps[r.range (0, g.length - 1)];
             if (! s.on) continue;
-            s.note = style->scale[r.range (0, 7)];
+            s.note = laneStyle[lane]->scale[r.range (0, 7)];
             return;
         }
     }
@@ -528,7 +734,7 @@ private:
         for (int tries = 0; tries < 16; ++tries)
         {
             const int to = r.range (0, g.length - 1);
-            if (! slotAllowed (*style, Stab, to) || to == from) continue;
+            if (! slotAllowed (*laneStyle[Stab], Stab, to) || to == from) continue;
             if (from < 0) { g.steps[to] = Step {}; g.steps[to].on = true; g.steps[to].vel = 96; return; }
             const Step s = g.steps[from];
             g.steps[from] = Step {};

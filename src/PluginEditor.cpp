@@ -277,7 +277,16 @@ void KolvEditor::paintArc (juce::Graphics& g, juce::Rectangle<int> r)
     auto a = r.reduced (12, 10);
     g.setColour (muted);
     g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
-    g.drawText (juce::String::fromUTF8 ("LÅTENS BÅGE"), a.removeFromTop (12), juce::Justification::centredLeft);
+    {
+        auto top = a.removeFromTop (12);
+        g.drawText (juce::String::fromUTF8 ("BÅGE ") + juce::String (proc.live.arc.load() + 1), top, juce::Justification::centredLeft);
+        const int nx = proc.live.nextStyle.load();
+        g.setColour (cold);
+        if (nx >= 0)
+            g.drawText (juce::String::fromUTF8 ("MIXAR IN → ") + juce::String::fromUTF8 (kolv::styleAt (nx).name), top, juce::Justification::centred);
+        g.setColour (muted);
+        g.drawText (juce::String::fromUTF8 ("TÄTHET ") + juce::String (proc.live.density.load()) + "/" + juce::String (proc.live.budget.load()), top, juce::Justification::centredRight);
+    }
     a.removeFromTop (4);
 
     const int ns = proc.live.numSections.load();
@@ -299,13 +308,8 @@ void KolvEditor::paintArc (juce::Graphics& g, juce::Rectangle<int> r)
             g.drawText (juce::String::fromUTF8 (kolv::phaseName ((kolv::Phase) ph)), blk.reduced (4, 0), juce::Justification::centredLeft, true);
     }
 
-    // spelhuvud (efter låtens slut loopar bågen från första GROOVE)
-    long bar = proc.live.bar.load();
-    if (bar >= arc && ns > 1)
-    {
-        const long loopStart = proc.live.secStart[1].load();
-        bar = loopStart + (bar - arc) % juce::jmax (1L, (long) arc - loopStart);
-    }
+    // spelhuvud: position i aktuell båge
+    const long bar = proc.live.bar.load() - proc.live.arcStart.load();
     const float x = a.getX() + w * (float) juce::jlimit (0L, (long) arc, bar) / (float) arc;
     g.setColour (text);
     g.fillRect (juce::Rectangle<float> (x - 1.0f, (float) a.getY() - 2.0f, 2.0f, (float) a.getHeight() + 4.0f));
