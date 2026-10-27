@@ -35,7 +35,7 @@ class Sequencer
 public:
     Settings settings;
     int rootNote = 43;   // G1
-    float swing = 0.0f;  // 0..1 → upp till 0.25 steg sent på udda 16-delar
+    float swing = 0.0f;  // 0..1 → upp till 0.25 steg sent på udda 16-delar (plus stilens egen swing)
 
     // Fyller events (sorterade på offset). Returnerar antal.
     int process (const Transport& tp, Event* out) noexcept
@@ -81,7 +81,7 @@ public:
                 }
 
                 double late = s.micro;
-                if ((k & 1) == 1 && l != Kick) late += 0.25 * swing;
+                if ((k & 1) == 1 && l != Kick) late += 0.25 * std::min (1.0f, swing + styleAt (st.style).swing);
                 if (l == Stab) late += st.stabDrift;
 
                 const double t = (double) k + late;
@@ -153,6 +153,7 @@ private:
         switch (l)
         {
             case Bass: return std::clamp (rootNote + s.note, 24, 72);
+            case Perc: return std::clamp (75 + s.note, 40, 110); // perc-melodi (Perlon)
             case Stab: return std::clamp (rootNote + 12, 36, 84); // ackordets grundton, motorn bygger m7
             case Hat:  return s.accent ? 46 : 42;
             default:   return noteForLane (l);

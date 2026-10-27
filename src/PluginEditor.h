@@ -28,8 +28,8 @@ private:
 
     Knob seed, kaos, energi, svang, pump, volym, tempo;
     DiceButton dice { juce::String::fromUTF8 ("Ny låt: slumpa seed") };
-    juce::ComboBox fras, langd, rot;
-    std::unique_ptr<BoxAtt> frasAtt, langdAtt, rotAtt;
+    juce::ComboBox stil, fras, langd, rot;
+    std::unique_ptr<BoxAtt> stilAtt, frasAtt, langdAtt, rotAtt;
     juce::TextButton energiAuto { "AUTO" }, spela { "SPELA" }, midiUt { "MIDI UT" };
     std::unique_ptr<BtnAtt> energiAutoAtt, spelaAtt, midiUtAtt;
 

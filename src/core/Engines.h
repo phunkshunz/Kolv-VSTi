@@ -216,12 +216,12 @@ public:
     void reset() noexcept override { amp = 0; pc = pm = 0; }
     void setMacro (int i, float v) noexcept override { if (i >= 0 && i < 4) m[i] = v; }
 
-    void trigger (int, float vel, bool, int) noexcept override
+    void trigger (int note, float vel, bool, int) noexcept override
     {
         amp = vel;
         idx = 1.0f;
         pc = pm = 0;
-        freq = expo (260.0f, 950.0f, m[1]);
+        freq = expo (260.0f, 950.0f, m[1]) * std::pow (2.0f, (float) (note - 75) / 12.0f);
         ratio = lerp (1.0f, 3.73f, m[2]);
         coef = decayCoef (lerp (0.05f, 0.22f, m[0]), sr);
         iCoef = decayCoef (0.03f, sr);

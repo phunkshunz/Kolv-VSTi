@@ -15,10 +15,13 @@ using namespace kolv;
 
 struct Hit { long sample; int lane; int note; };
 
-static std::vector<Hit> runEvents (int bars, double sr, double bpm, uint32_t seed, int fixedBlock)
+static std::vector<Hit> runEvents (int bars, double sr, double bpm, uint32_t seed, int fixedBlock, int style = -1)
 {
     Sequencer seq;
     seq.settings.seed = seed;
+    seq.settings.style = style;
+    seq.settings.kaos = 0.9f;
+    seq.settings.phraseBars = 4;
     std::vector<Hit> hits;
     Event ev[kMaxEvents];
     std::mt19937 rng (7);
@@ -29,7 +32,7 @@ static std::vector<Hit> runEvents (int bars, double sr, double bpm, uint32_t see
         const int n = fixedBlock > 0 ? fixedBlock : (int) (rng() % 1500) + 1;
         Transport tp { true, pos / sr * bpm / 60.0, bpm, sr, n };
         const int c = seq.process (tp, ev);
-        for (int i = 0; i < c; ++i) hits.push_back ({ pos + ev[i].offset, ev[i].lane, ev[i].note });
+        for (int i = 0; i < c; ++i) if (pos + ev[i].offset < total) hits.push_back ({ pos + ev[i].offset, ev[i].lane, ev[i].note });
         pos += n;
     }
     return hits;
@@ -58,6 +61,26 @@ int main (int argc, char** argv)
     const uint32_t seed = argc > 2 ? (uint32_t) std::atoi (argv[2]) : 126;
     int fails = 0;
 
+    // 0) stiltabellen
+    for (int si = 0; si < kNumStyles; ++si)
+    {
+        const auto& st = kStyles[si];
+        bool ok = true;
+        for (int l = 0; l < kLanes; ++l)
+        {
+            const int n = strLen (st.pattern[l]);
+            if ((l == Kick || l == Bass || l == Stab) && n != 16) ok = false;
+            if (n < 3 || n > kMaxSteps) ok = false;
+            for (int i = 0; i < n; ++i) if (! std::strchr (".xXgOlo357b", st.pattern[l][i])) ok = false;
+            const int sl = strLen (st.slots[l]);
+            if (sl != 0 && sl != 16) ok = false;
+            if (l == Bass) for (int i = 0; i < 16; i += 4) if (st.pattern[l][i] != '.' || (sl && st.slots[l][i] == 'x')) ok = false;
+        }
+        for (auto& row : st.lens) for (int v : row) if (v != 0 && (v < 3 || v > kMaxSteps)) ok = false;
+        if (! ok) { std::printf ("STIL  %s: ogiltig tabell\n", st.name); ++fails; }
+    }
+    std::printf ("STIL  %d stilar kontrollerade\n", kNumStyles);
+
     // 1) synk
     auto a = runEvents (64, sr, bpm, seed, 64);
     auto b = runEvents (64, sr, bpm, seed, 0);
@@ -66,6 +89,14 @@ int main (int argc, char** argv)
         same = std::labs (a[i].sample - b[i].sample) <= 1 && a[i].lane == b[i].lane && a[i].note == b[i].note;
     std::printf ("SYNK  block 64 vs slump: %zu vs %zu händelser -> %s\n", a.size(), b.size(), same ? "OK" : "FEL");
     fails += same ? 0 : 1;
+    for (int si = 0; si < kNumStyles; ++si)
+    {
+        auto x = runEvents (48, sr, bpm, seed + si, 64, si);
+        auto y = runEvents (48, sr, bpm, seed + si, 0, si);
+        bool eq = x.size() == y.size();
+        for (size_t i = 0; eq && i < x.size(); ++i) eq = std::labs (x[i].sample - y[i].sample) <= 1 && x[i].lane == y[i].lane && x[i].note == y[i].note;
+        if (! eq) { std::printf ("SYNK  stil %s -> FEL\n", kStyles[si].name); ++fails; }
+    }
 
     // 2) hopp
     {
@@ -126,6 +157,32 @@ int main (int argc, char** argv)
     if (bad || peak < 0.1f || peak > 1.0f) ++fails;
 
     writeWav (argc > 1 ? argv[1] : "kolv_demo.wav", L, R, (int) sr);
+
+    // 4) stilvisning: 16 takter per stil, full energi, mutation var 4:e takt
+    if (argc > 3)
+    {
+        const int per = 16;
+        const long perLen = (long) (per * 4 * 60.0 / bpm * sr);
+        std::vector<float> SL ((size_t) (perLen * kNumStyles)), SR (SL.size());
+        for (int si = 0; si < kNumStyles; ++si)
+        {
+            Sequencer q; q.settings.seed = seed; q.settings.style = si; q.settings.songBars = 512;
+            q.settings.phraseBars = 4; q.settings.energyAuto = false; q.settings.energyManual = 0.75f; q.settings.kaos = 0.5f;
+            Rack k; k.prepare (sr, 512); k.setTempo (kStyles[si].bpmHint);
+            const double sb = kStyles[si].bpmHint;
+            const long len = (long) (per * 4 * 60.0 / sb * sr);
+            for (long pos = 0; pos < std::min (len, perLen); pos += 512)
+            {
+                const int n = (int) std::min<long> (512, std::min (len, perLen) - pos);
+                Transport tp { true, pos / sr * sb / 60.0, sb, sr, n };
+                const int c = q.process (tp, ev);
+                k.applyMacros (q.now());
+                k.render (ev, c, SL.data() + si * perLen + pos, SR.data() + si * perLen + pos, n);
+            }
+            std::printf ("VISA  %2d:%02d  %s\n", (int) (si * perLen / sr) / 60, (int) (si * perLen / sr) % 60, kStyles[si].name);
+        }
+        writeWav (argv[3], SL, SR, (int) sr);
+    }
     std::printf (fails ? "RESULTAT: %d FEL\n" : "RESULTAT: allt OK\n", fails);
     return fails ? 1 : 0;
 }

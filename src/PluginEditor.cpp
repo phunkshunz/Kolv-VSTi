@@ -59,10 +59,12 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
     };
     addAndMakeVisible (dice);
 
+    setupBox (stil, s, "stil");   stilAtt  = std::make_unique<BoxAtt> (s, "stil", stil);
+    stil.setTooltip (juce::String::fromUTF8 ("Rytmgrammatiken dirigenten följer. AUTO: seeden väljer."));
     setupBox (fras, s, "fras");   frasAtt  = std::make_unique<BoxAtt> (s, "fras", fras);
     setupBox (langd, s, "langd"); langdAtt = std::make_unique<BoxAtt> (s, "langd", langd);
     setupBox (rot, s, "rot");     rotAtt   = std::make_unique<BoxAtt> (s, "rot", rot);
-    for (auto* b : { &fras, &langd, &rot }) addAndMakeVisible (*b);
+    for (auto* b : { &stil, &fras, &langd, &rot }) addAndMakeVisible (*b);
 
     for (auto* b : { &energiAuto, &spela, &midiUt }) { b->setClickingTogglesState (true); addAndMakeVisible (*b); }
     energiAutoAtt = std::make_unique<BtnAtt> (s, "energiAuto", energiAuto);
@@ -91,7 +93,7 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
     }
 
     addChildComponent (about);
-    setSize (980, 660);
+    setSize (980, 700);
     startTimerHz (30);
 }
 
@@ -149,7 +151,7 @@ void KolvEditor::resized()
     auto c = controlsArea.reduced (12, 10);
     c.removeFromTop (22); // panelrubrik
     const int kw = 84;
-    auto knobRow = c.removeFromTop (110);
+    auto knobRow = c.removeFromTop (132);
 
     auto place = [&] (Knob& k) { k.setBounds (knobRow.removeFromLeft (kw).reduced (4, 0)); };
     {
@@ -167,14 +169,15 @@ void KolvEditor::resized()
     place (pump);
     place (volym);
 
-    auto boxes = knobRow.removeFromLeft (190).reduced (6, 6);
+    auto boxes = knobRow.removeFromLeft (230).reduced (6, 0);
     auto boxRow = [&] (juce::ComboBox& b)
     {
         auto line = boxes.removeFromTop (28);
         line.removeFromLeft (60);
         b.setBounds (line.reduced (0, 2));
-        boxes.removeFromTop (4);
+        boxes.removeFromTop (2);
     };
+    boxRow (stil);
     boxRow (fras);
     boxRow (langd);
     boxRow (rot);
@@ -209,6 +212,7 @@ void KolvEditor::paint (juce::Graphics& g)
     {
         g.drawText (juce::String::fromUTF8 (t), b.getBounds().withX (b.getX() - 60).withWidth (54), juce::Justification::centredRight);
     };
+    lbl (stil, "STIL");
     lbl (fras, "FRAS");
     lbl (langd, "LÄNGD");
     lbl (rot, "ROT");
@@ -226,7 +230,18 @@ void KolvEditor::paintHeader (juce::Graphics& g, juce::Rectangle<int> r)
     g.drawText ("KOLV", left.removeFromLeft (120), juce::Justification::centredLeft);
     g.setColour (muted);
     g.setFont (juce::FontOptions (10.5f));
-    g.drawText (juce::String::fromUTF8 ("TECHNO-DIRIGENT · MASKINHALLEN"), left.removeFromLeft (220).withTrimmedTop (22), juce::Justification::topLeft);
+    {
+        auto sub = left.removeFromLeft (360);
+        g.drawText (juce::String::fromUTF8 ("TECHNO-DIRIGENT · MASKINHALLEN"), sub.removeFromTop (22).withTrimmedTop (6), juce::Justification::bottomLeft);
+        const auto& st = kolv::styleAt (proc.live.style.load());
+        g.setColour (cold);
+        g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        g.drawText (juce::String::fromUTF8 (st.name), sub.removeFromTop (18), juce::Justification::centredLeft);
+        g.setColour (muted);
+        g.setFont (juce::FontOptions (9.5f));
+        g.drawText (juce::String::fromUTF8 (st.origin) + juce::String::fromUTF8 (" · ~") + juce::String (st.bpmHint) + " BPM",
+                    sub.removeFromTop (14), juce::Justification::centredLeft, true);
+    }
 
     // status till höger
     const bool playing = proc.live.playing.load();

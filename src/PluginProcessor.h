@@ -18,6 +18,7 @@ struct KolvLiveView
     std::atomic<float> energy { 0.0f };
     std::atomic<bool> playing { false };
     std::atomic<int> root { 43 };
+    std::atomic<int> style { 0 };
 
     std::array<std::atomic<int>, kolv::kMaxSections> secPhase {};
     std::array<std::atomic<int>, kolv::kMaxSections> secStart {};
@@ -83,7 +84,7 @@ private:
     int numPending = 0;
 
     // parametrar (cachade pekare)
-    std::atomic<float>* pSeed {}; std::atomic<float>* pKaos {}; std::atomic<float>* pFras {};
+    std::atomic<float>* pSeed {}; std::atomic<float>* pStil {}; std::atomic<float>* pKaos {}; std::atomic<float>* pFras {};
     std::atomic<float>* pLangd {}; std::atomic<float>* pEnergiAuto {}; std::atomic<float>* pEnergi {};
     std::atomic<float>* pSvang {}; std::atomic<float>* pPump {}; std::atomic<float>* pRot {};
     std::atomic<float>* pVolym {}; std::atomic<float>* pTempo {}; std::atomic<float>* pSpela {};

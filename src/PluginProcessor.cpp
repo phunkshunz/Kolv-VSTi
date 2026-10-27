@@ -22,6 +22,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
     auto pct = AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (juce::roundToInt (v * 100)) + "%"; });
 
     l.add (std::make_unique<AudioParameterInt> (ParameterID { "seed", 1 }, "SEED", 1, 9999, 126));
+    StringArray stilar { "AUTO (SEED)" };
+    for (int i = 0; i < kNumStyles; ++i) stilar.add (String::fromUTF8 (kStyles[i].name));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "stil", 1 }, "STIL", stilar, 0));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "kaos", 1 }, "KAOS", NormalisableRange<float> (0.0f, 1.0f), 0.35f, pct));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "fras", 1 }, "FRAS", kFras, 1));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "langd", 1 }, String::fromUTF8 ("LÄNGD"), kLangd, 1));
@@ -50,6 +53,7 @@ KolvProcessor::KolvProcessor()
       apvts (*this, nullptr, "KOLV", createLayout())
 {
     pSeed = apvts.getRawParameterValue ("seed");
+    pStil = apvts.getRawParameterValue ("stil");
     pKaos = apvts.getRawParameterValue ("kaos");
     pFras = apvts.getRawParameterValue ("fras");
     pLangd = apvts.getRawParameterValue ("langd");
@@ -88,6 +92,7 @@ void KolvProcessor::readSettings()
 {
     Settings s;
     s.seed = (uint32_t) juce::jlimit (1, 9999, (int) pSeed->load());
+    s.style = juce::jlimit (0, kNumStyles, (int) pStil->load()) - 1; // 0 = AUTO
     s.kaos = pKaos->load();
     s.phraseBars = kFrasVal[juce::jlimit (0, 3, (int) pFras->load())];
     s.songBars = kLangdVal[juce::jlimit (0, 4, (int) pLangd->load())];
@@ -244,6 +249,7 @@ void KolvProcessor::publishLiveView (long globalStep)
     live.bar.store (st.bar, std::memory_order_relaxed);
     live.phase.store ((int) st.phase, std::memory_order_relaxed);
     live.energy.store (st.energy, std::memory_order_relaxed);
+    live.style.store (st.style, std::memory_order_relaxed);
 
     auto& c = seq.conductor();
     const int ns = juce::jmin (c.numSections(), kMaxSections);
