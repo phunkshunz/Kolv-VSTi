@@ -19,28 +19,46 @@ private:
     void paintHeader (juce::Graphics&, juce::Rectangle<int>);
     void paintArc (juce::Graphics&, juce::Rectangle<int>);
     void paintLanes (juce::Graphics&, juce::Rectangle<int>);
+    void refreshSlots();
+    void slotMenu (int lane);
+    void macroClicked (int lane, int macro);
+    void doLearnMidi();
+    void doExport();
+    void setStatus (const juce::String& s);
 
     KolvProcessor& proc;
     KolvLnF lnf;
+    juce::TooltipWindow tooltips { this, 600 };
 
     using BtnAtt = juce::AudioProcessorValueTreeState::ButtonAttachment;
     using BoxAtt = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
 
     Knob seed, kaos, energi, svang, pump, volym, tempo;
     DiceButton dice { juce::String::fromUTF8 ("Ny låt: slumpa seed") };
-    juce::ComboBox stil, fras, langd, rot;
-    std::unique_ptr<BoxAtt> stilAtt, frasAtt, langdAtt, rotAtt;
-    juce::TextButton energiAuto { "AUTO" }, spela { "SPELA" }, midiUt { "MIDI UT" };
-    std::unique_ptr<BtnAtt> energiAutoAtt, spelaAtt, midiUtAtt;
+    juce::ComboBox stil, fras, langd, rot, kanaler;
+    std::unique_ptr<BoxAtt> stilAtt, frasAtt, langdAtt, rotAtt, kanalerAtt;
+    juce::TextButton energiAuto { "AUTO" }, spela { "SPELA" }, midiUt { "MIDI UT" },
+                     evighet { "EVIGHET" }, stilVandring { "STILVANDRING" }, tonVandring { "TONVANDRING" };
+    std::unique_ptr<BtnAtt> energiAutoAtt, spelaAtt, midiUtAtt, evighetAtt, stilVandringAtt, tonVandringAtt;
+    juce::TextButton learnBtn, gillaBtn { "GILLA" }, angraBtn, exportBtn { "EXPORT MIDI..." };
+    juce::String status;
 
     std::array<juce::TextButton, kolv::kLanes> lockBtn;
     std::array<std::unique_ptr<BtnAtt>, kolv::kLanes> lockAtt;
     std::array<Knob, kolv::kLanes> levelKnob;
 
+    // racket
+    std::array<juce::TextButton, kolv::kLanes> slotBtn, showBtn;
+    std::array<std::array<juce::TextButton, 4>, kolv::kLanes> macroBtn;
+    int lastRackChange = -1;
+    int blink = 0;
+
+    std::unique_ptr<juce::FileChooser> chooser;
+
     AboutOverlay about { "KOLV", juce::String::fromUTF8 ("Techno-dirigent · bygger låten medan den spelar") };
 
-    juce::Rectangle<int> headerArea, arcArea, lanesArea, controlsArea, logoArea;
-    std::array<juce::Rectangle<int>, kolv::kLanes> laneRows;
+    juce::Rectangle<int> headerArea, arcArea, lanesArea, controlsArea, logoArea, statusArea;
+    std::array<juce::Rectangle<int>, kolv::kLanes> laneRows, gridAreas;
     std::array<float, kolv::kLanes> flash {};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KolvEditor)

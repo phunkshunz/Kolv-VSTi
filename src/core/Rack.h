@@ -61,11 +61,14 @@ public:
     }
 
     std::array<float, kLanes> level {};
+    // Spår som spelas av en extern plugg (racket): inbyggd motor tystas, externt ljud läggs in i stället
+    std::array<bool, kLanes> external {};
     float pump = 0.5f;     // 0..1 sidechain-djup
     float master = 0.8f;
 
     // Renderar n sampel (n <= maxBlock) och skriver (inte adderar) till outL/outR.
-    void render (const Event* ev, int numEvents, float* outL, float* outR, int n) noexcept
+    void render (const Event* ev, int numEvents, float* outL, float* outR, int n,
+                 const float* const* extL = nullptr, const float* const* extR = nullptr) noexcept
     {
         if (kickL.empty()) return;
         n = std::min (n, maxBlock);
@@ -78,7 +81,7 @@ public:
             while (e < numEvents && ev[e].offset <= pos)
             {
                 const auto& x = ev[e++];
-                engines[(size_t) x.lane]->trigger (x.note, x.vel, x.accent, x.gate);
+                if (! external[(size_t) x.lane]) engines[(size_t) x.lane]->trigger (x.note, x.vel, x.accent, x.gate);
                 if (x.lane == Kick) pumpTrigger = true;
             }
             const int next = e < numEvents ? std::min (n, std::max (pos + 1, ev[e].offset)) : n;
@@ -86,6 +89,16 @@ public:
             renderSegment (pos, len);
             pos = next;
         }
+
+        if (extL != nullptr && extR != nullptr)
+            for (int l = 0; l < kLanes; ++l)
+            {
+                if (! external[(size_t) l] || extL[l] == nullptr || extR[l] == nullptr) continue;
+                float* L = l == Kick ? kickL.data() : busL.data();
+                float* R = l == Kick ? kickR.data() : busR.data();
+                const float g = level[(size_t) l];
+                for (int i = 0; i < n; ++i) { L[i] += extL[l][i] * g; R[i] += extR[l][i] * g; }
+            }
 
         for (int i = 0; i < n; ++i)
         {
@@ -122,6 +135,7 @@ private:
         for (int l = 0; l < kLanes; ++l)
         {
             const float g = level[(size_t) l];
+            if (external[(size_t) l]) continue; // spelas av en plugg i racket
             if (g <= 0.0001f) { silentRender (l, len); continue; }
             float* L = (l == Kick ? kickL.data() : busL.data()) + pos;
             float* R = (l == Kick ? kickR.data() : busR.data()) + pos;

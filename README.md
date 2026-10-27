@@ -4,7 +4,7 @@
 
 VST3 och AU för macOS, VST3 för Windows. Syskon till [BETONG](https://github.com/phunkshunz/Betong-VSTi), [ARMERING](https://github.com/phunkshunz/Armering-VSTi) och FUKT. Ett plugin från **MASKINHALLEN** / Phunkshunz AUDIO. Klicka på loggan för att läsa om båtvarvet Docklands.
 
-> **Version 0.5 — tio stilar.**  Dirigenten följer nu tio rytmgrammatiker byggda på dokumenterade produktionsgenomgångar av minimal-technons stora namn. Nästa steg: tidshistorik (spola tillbaka), GILLA-knapp och MIDI-export av hela låten.
+> **Version 0.9 — hela klabbet.** EVIGHET (techno i timmar utan upprepning), 16 stilar, LÄR (KOLV analyserar dina MIDI-loopar), racket (ladda BETONG, ARMERING eller valfri VST3/AU per spår och låt dirigenten vrida på deras rattar), GILLA/ÅNGRA och MIDI-export.
 
 ## Ladda ner
 
@@ -55,8 +55,47 @@ Varje stil har ett grundmönster per spår, en lista över **vilka steg som får
 | FASFÖRSKJUTNING | Reich-tekniken (Voigt, Surgeon) | slingor på 15, 12 och 7 steg som glider isär |
 | SVENSK LOOP | Stockholm 90-tal | tighta loopade hats, 3-stegs perc, rullande oktavbas |
 | INDUSTRI | Birken, Mord, Surgeon | hamrande offbeat-bas, tät metall-click, distad kick |
+| LOSING CONTROL | Daniel Bell (DBX) | så spartanskt det går: kick, några ticks och en studsande sub |
+| GAS | Wolfgang Voigt | stadig kick under dub-svall, nästan inget annat |
+| BERGHAIN DUB | Dettmann/Klock-eran | mjuk kick, svängigt rullande, dubackord, hats som byggs på |
+| BIRMINGHAM | Regis/Downwards | loopdriven industritechno, hårda offbeats, rullande toms |
+| SKIVSPELARE | Brinkmann-idén | samma mönster under två "tonarmar" som glider ur fas |
+| ACID MINIMAL | Plastikman/Hood-acid | rullande basgång med oktavsprång, hög resonans |
 
-Underlag: [Sound On Sound om *Consumed*](https://www.soundonsound.com/techniques/classic-tracks-plastikman-consumed), [Attack Magazine: Spastik-stil](https://www.attackmagazine.com/technique/beat-dissected/spastik-style-percussive-techno/), [Attack Magazine: Basic Channel-stil](https://www.attackmagazine.com/technique/beat-dissected/basic-channel-style-dub-techno/), [RBMA: Minimal Nation](https://daily.redbullmusicacademy.com/2019/05/robert-hood-minimal-nation-track-by-track), [MusicRadar: Jeff Mills-909](https://www.musicradar.com/how-to/how-to-program-jeff-mills-style-rolling-tr-909-drums), [FACT om *Alcachofa*](https://factmag.com/2013/10/01/alcachofa-at-10-in-praise-of-ricardo-villalobos-minimal-techno-masterwork), [Wikipedia: Minimal techno](https://en.wikipedia.org/wiki/Minimal_techno). SVENSK LOOP och INDUSTRI bygger på genrens allmänt kända drag, inte på en specifik genomgång. Inget är ljudanalys av låtar, och inga mönster är kopierade från enskilda låtar.
+Underlag: [Sound On Sound om *Consumed*](https://www.soundonsound.com/techniques/classic-tracks-plastikman-consumed), [Attack Magazine: Spastik-stil](https://www.attackmagazine.com/technique/beat-dissected/spastik-style-percussive-techno/), [Attack Magazine: Basic Channel-stil](https://www.attackmagazine.com/technique/beat-dissected/basic-channel-style-dub-techno/), [RBMA: Minimal Nation](https://daily.redbullmusicacademy.com/2019/05/robert-hood-minimal-nation-track-by-track), [MusicRadar: Jeff Mills-909](https://www.musicradar.com/how-to/how-to-program-jeff-mills-style-rolling-tr-909-drums), [FACT om *Alcachofa*](https://factmag.com/2013/10/01/alcachofa-at-10-in-praise-of-ricardo-villalobos-minimal-techno-masterwork), [Wikipedia: Minimal techno](https://en.wikipedia.org/wiki/Minimal_techno), [RA om DBX *Losing Control*](https://ra.co/reviews/24402), [Wikipedia: Gas](https://en.wikipedia.org/wiki/Gas_(musician)), [RA om Dettmann/Klock *Dawning*](https://ra.co/reviews/23588), [6AM-intervju med Regis](https://6amgroup.com/articles/all/in-interview-with-regis), [Wikipedia: Thomas Brinkmann](https://en.wikipedia.org/wiki/Thomas_Brinkmann). SVENSK LOOP och INDUSTRI bygger på genrens allmänt kända drag, inte på en specifik genomgång. Inget är ljudanalys av låtar, och inga mönster är kopierade från enskilda låtar.
+
+### EVIGHET — timmar utan upprepning
+
+Med **EVIGHET** på loopar låten aldrig. När en båge tar slut föds en ny ur seed + varvnummer.
+
+- **STILVANDRING** (med STIL = AUTO): stilen glider över i en granne, ett spår per fras som en DJ-mix. Kicken först, basen sist.
+- **TONVANDRING**: grundtonen flyttar en kvart eller kvint mellan bågarna.
+- **Primtalscykler** på 7–73 takter vrider klang och sväng. Tillsammans upprepas de först efter tiotusentals takter.
+- **Densitetsbudget**: varje fras har ett tak för antal slag (TÄTHET i bågen). Tar ett spår plats måste ett annat lämna.
+- **Antirepetition**: har exakt samma fras låtit nyligen tvingas den vidare.
+
+Testat: två timmar ger 94–96 % unika fraser och inget enda upprepat 32-taktsblock.
+
+### LÄR — KOLV analyserar dina loopar
+
+Tryck **LÄR MIDI...** och välj en eller flera MIDI-filer (egna beats, köpta MIDI-paket). KOLV räknar ut hur ofta varje steg spelas per spår, vilka steg som någonsin används, swing, mikrotajming, hur mycket varje spår varierar och vilka bastoner som används. Resultatet blir stilen **LÄRD**, som dirigenten sedan muterar och utvecklar i evigheter. Trummor känns igen på kanal 10 eller på GM-trumnoter; toner under E3 blir bas, över blir ackord. Den lärda stilen sparas med låten.
+
+### RACKET — ladda dina pluggar
+
+Varje spår har en plats till höger. Klicka **INBYGGD ▾ → Ladda VST3/AU...** och välj till exempel BETONG för trummorna, ARMERING för basen och VALV för stabben. KOLV spelar då pluggen i stället för den inbyggda motorn. Sidechain-pumpen och nivåerna gäller som vanligt.
+
+- **VISA** öppnar pluggens fönster.
+- **M1–M4**: klicka, vrid sedan en ratt i pluggen. Dirigenten tar över den ratten. M1 följer låtens energi (öppnar i SPÄNNING, stänger i DROPP), M2–M4 vandrar långsamt med primtalscykler. Så byggs basen om lagom över tid.
+- Pluggarna, deras inställningar och kopplingarna sparas med låten.
+- **CPU** visas uppe till höger. Tunga pluggar kostar, så på en äldre Mac räcker det oftast till två eller tre.
+- Kraschar en inladdad plugg tar den med sig KOLV (och Bitwig). Alternativet är MIDI UT med **KANALER: ETT PER SPÅR** och pluggarna på egna spår i Bitwig.
+
+### GILLA, ÅNGRA och EXPORT
+
+- **GILLA** fäster det som spelas nu. Från nästa takt kretsar allt kring just detta mönster. Fästena sparas med låten.
+- **ÅNGRA** tar bort det senaste fästet.
+- **Spola tillbaka**: flytta spelhuvudet i Bitwig. KOLV räknar fram exakt samma takt på samma ställe.
+- **EXPORT MIDI...** sparar 64–2048 takter som en MIDI-fil, ett spår per instrument, med tempo.
 
 ### Reglerna dirigenten följer
 
@@ -83,7 +122,8 @@ Underlag: [Sound On Sound om *Consumed*](https://www.soundonsound.com/techniques
 | **VOLYM** | Mjuk mättning på mastern. |
 | **LÅS** (per spår) | Fryser spåret: inga mutationer, ingen klangvandring. |
 | **NIV** (per spår) | Nivå. Dra till noll för att muta. |
-| **MIDI UT** | Skickar noterna vidare: trummor kanal 10, bas 1, stab 2. Lägg ARMERING, VALV eller vad som helst efter KOLV i Bitwig. |
+| **MIDI UT** + **KANALER** | Skickar noterna vidare. GM: trummor kanal 10, bas 1, stab 2. ETT PER SPÅR: KICK 1, HAT 2, CLICK 3, PERC 4, BAS 5, STAB 6. |
+| **EVIGHET / STILVANDRING / TONVANDRING** | Se ovan. |
 
 ## Plugga in egna motorer
 
@@ -100,7 +140,9 @@ Makro 0 är alltid "öppenhet" och följer låtens energi. Makro 1–3 är motor
 
 | Fil | Gör |
 |---|---|
-| `src/core/Styles.h` | De tio stilarna. Lägg till en egen: en rad i tabellen. |
+| `src/core/Styles.h` | De 16 stilarna. Lägg till en egen: en rad i tabellen. |
+| `src/core/Learner.h` | LÄR: MIDI-analys till stil. |
+| `src/HostRack.h` | Racket: VST3/AU-värd, makrokopplingar. |
 | `src/core/Conductor.h` | Dirigenten: genom, mutationer med gravitation, låtbåge, energi. Ren C++. |
 | `src/core/Sequencer.h` | Host-PPQ till sampelexakta händelser. |
 | `src/core/Engines.h` | Kick, hat, click, perc, bas, dub-stab med ping-pong-delay. |

@@ -12,8 +12,46 @@ const int kLangdVal[] = { 64, 128, 192, 256, 512 };
 const juce::StringArray kRot { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
 juce::String laneId (const char* prefix, int lane) { return juce::String (prefix) + juce::String (lane); }
+
 // GM-läge: trummor på 10, bas 1, stab 2. Spårläge: ett spår per kanal (KICK 1 ... STAB 6).
 int midiChannelFor (int lane, bool perLane) { return perLane ? lane + 1 : (lane == Bass ? 1 : (lane == Stab ? 2 : 10)); }
+
+// ---- serialisering av fästen ----
+juce::String encodeGenome (const LaneGenome& g)
+{
+    juce::String s (g.length);
+    for (int i = 0; i < g.length; ++i)
+    {
+        const auto& x = g.steps[i];
+        if (! x.on) continue;
+        s << ";" << i << "," << (int) x.vel << "," << (x.accent ? 1 : 0) << "," << juce::roundToInt (x.prob * 100.0f)
+          << "," << juce::roundToInt (x.micro * 1000.0f) << "," << (int) x.note;
+    }
+    return s;
+}
+
+LaneGenome decodeGenome (const juce::String& s)
+{
+    LaneGenome g;
+    auto parts = juce::StringArray::fromTokens (s, ";", "");
+    if (parts.isEmpty()) return g;
+    g.length = juce::jlimit (3, kMaxSteps, parts[0].getIntValue());
+    for (int k = 1; k < parts.size(); ++k)
+    {
+        auto f = juce::StringArray::fromTokens (parts[k], ",", "");
+        if (f.size() != 6) continue;
+        const int i = f[0].getIntValue();
+        if (i < 0 || i >= g.length) continue;
+        auto& x = g.steps[i];
+        x.on = true;
+        x.vel = (uint8_t) juce::jlimit (1, 127, f[1].getIntValue());
+        x.accent = f[2].getIntValue() != 0;
+        x.prob = juce::jlimit (0.0f, 1.0f, (float) f[3].getIntValue() / 100.0f);
+        x.micro = juce::jlimit (0.0f, 0.45f, (float) f[4].getIntValue() / 1000.0f);
+        x.note = (int8_t) juce::jlimit (-24, 24, f[5].getIntValue());
+    }
+    return g;
+}
 } // namespace
 
 juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout()
@@ -25,6 +63,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
     l.add (std::make_unique<AudioParameterInt> (ParameterID { "seed", 1 }, "SEED", 1, 9999, 126));
     StringArray stilar { "AUTO (SEED)" };
     for (int i = 0; i < kNumStyles; ++i) stilar.add (String::fromUTF8 (kStyles[i].name));
+    stilar.add (String::fromUTF8 ("LÄRD (MIDI)"));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "stil", 1 }, "STIL", stilar, 0));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "kaos", 1 }, "KAOS", NormalisableRange<float> (0.0f, 1.0f), 0.35f, pct));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "fras", 1 }, "FRAS", kFras, 1));
@@ -58,51 +97,43 @@ KolvProcessor::KolvProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "KOLV", createLayout())
 {
-    pSeed = apvts.getRawParameterValue ("seed");
-    pStil = apvts.getRawParameterValue ("stil");
-    pKaos = apvts.getRawParameterValue ("kaos");
-    pFras = apvts.getRawParameterValue ("fras");
-    pLangd = apvts.getRawParameterValue ("langd");
-    pEnergiAuto = apvts.getRawParameterValue ("energiAuto");
-    pEnergi = apvts.getRawParameterValue ("energi");
-    pSvang = apvts.getRawParameterValue ("svang");
-    pPump = apvts.getRawParameterValue ("pump");
-    pRot = apvts.getRawParameterValue ("rot");
-    pVolym = apvts.getRawParameterValue ("volym");
-    pTempo = apvts.getRawParameterValue ("tempo");
-    pSpela = apvts.getRawParameterValue ("spela");
-    pMidiUt = apvts.getRawParameterValue ("midiUt");
-    pKanaler = apvts.getRawParameterValue ("kanaler");
-    pEvighet = apvts.getRawParameterValue ("evighet");
-    pStilVandring = apvts.getRawParameterValue ("stilVandring");
-    pTonVandring = apvts.getRawParameterValue ("tonVandring");
+    auto get = [this] (const char* id) { return apvts.getRawParameterValue (id); };
+    pSeed = get ("seed"); pStil = get ("stil"); pKaos = get ("kaos"); pFras = get ("fras"); pLangd = get ("langd");
+    pEnergiAuto = get ("energiAuto"); pEnergi = get ("energi"); pSvang = get ("svang"); pPump = get ("pump");
+    pRot = get ("rot"); pVolym = get ("volym"); pTempo = get ("tempo"); pSpela = get ("spela"); pMidiUt = get ("midiUt");
+    pKanaler = get ("kanaler"); pEvighet = get ("evighet"); pStilVandring = get ("stilVandring"); pTonVandring = get ("tonVandring");
     for (int i = 0; i < kLanes; ++i)
     {
         pLevel[(size_t) i] = apvts.getRawParameterValue (laneId ("lvl", i));
         pLock[(size_t) i] = apvts.getRawParameterValue (laneId ("las", i));
     }
+    for (auto& ls : learned) ls.bind();
 }
+
+KolvProcessor::~KolvProcessor() = default;
 
 bool KolvProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
 }
 
-void KolvProcessor::prepareToPlay (double sampleRate, int)
+void KolvProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     sr = sampleRate > 0 ? sampleRate : 44100.0;
+    engines.prepare (sr, kChunk);
     rack.prepare (sr, kChunk);
+    load.reset (sr, juce::jmax (1, samplesPerBlock));
     lastBpm = -1.0;
     numPending = 0;
     wasPlaying = false;
     seq.invalidate();
 }
 
-void KolvProcessor::readSettings()
+Settings KolvProcessor::buildSettings()
 {
     Settings s;
     s.seed = (uint32_t) juce::jlimit (1, 9999, (int) pSeed->load());
-    s.style = juce::jlimit (0, kNumStyles, (int) pStil->load()) - 1; // 0 = AUTO
+    s.style = juce::jlimit (0, kNumStyles + 1, (int) pStil->load()) - 1; // 0 = AUTO, sista = LÄRD
     s.kaos = pKaos->load();
     s.phraseBars = kFrasVal[juce::jlimit (0, 3, (int) pFras->load())];
     s.songBars = kLangdVal[juce::jlimit (0, 4, (int) pLangd->load())];
@@ -113,6 +144,18 @@ void KolvProcessor::readSettings()
     s.keyWander = pTonVandring->load() > 0.5f;
     for (int i = 0; i < kLanes; ++i) s.locked[i] = pLock[(size_t) i]->load() > 0.5f;
 
+    const int li = learnedIdx.load();
+    s.custom = li >= 0 ? &learned[li].style : nullptr;
+    s.customVersion = learnedVersion.load();
+    s.pins = pins.data();
+    s.numPins = numPins;
+    s.pinsVersion = pinsVersion.load();
+    return s;
+}
+
+void KolvProcessor::readSettings()
+{
+    const Settings s = buildSettings();
     if (! settingsInit || ! s.sameStructure (lastSettings))
         seq.invalidate();
     lastSettings = s;
@@ -124,9 +167,49 @@ void KolvProcessor::readSettings()
     if (rootParam != lastRootParam) { heldRoot = -1; lastRootParam = rootParam; }
     seq.rootNote = heldRoot >= 0 ? heldRoot : 36 + rootParam; // G -> 43 (G1)
 
-    for (int i = 0; i < kLanes; ++i) rack.level[(size_t) i] = pLevel[(size_t) i]->load();
-    rack.pump = pPump->load();
-    rack.master = pVolym->load() * 1.2f;
+    for (int i = 0; i < kLanes; ++i) engines.level[(size_t) i] = pLevel[(size_t) i]->load();
+    engines.pump = pPump->load();
+    engines.master = pVolym->load() * 1.2f;
+}
+
+// GILLA / ÅNGRA körs i audio-tråden så att fästet blir exakt det som spelas nu
+void KolvProcessor::handlePinRequests()
+{
+    if (! gillaRequest.load() && ! angraRequest.load()) return;
+    const juce::SpinLock::ScopedTryLockType tl (pinsLock);
+    if (! tl.isLocked()) return; // exporten läser just nu; försök nästa block
+
+    if (gillaRequest.exchange (false) && numPins < kMaxPins)
+    {
+        const auto& now = seq.now();
+        Pin p;
+        p.bar = juce::jmax (0L, now.bar + 1);
+        for (int l = 0; l < kLanes; ++l) p.lanes[l] = now.lanes[l];
+        int at = numPins;
+        for (int i = 0; i < numPins; ++i)
+            if (pins[(size_t) i].bar >= p.bar) { at = i; break; }
+        if (at < numPins && pins[(size_t) at].bar == p.bar)
+        {
+            pins[(size_t) at] = p;
+            pinOrder[(size_t) at] = ++pinCounter;
+        }
+        else
+        {
+            for (int i = numPins; i > at; --i) { pins[(size_t) i] = pins[(size_t) i - 1]; pinOrder[(size_t) i] = pinOrder[(size_t) i - 1]; }
+            pins[(size_t) at] = p;
+            pinOrder[(size_t) at] = ++pinCounter;
+            ++numPins;
+        }
+        ++pinsVersion;
+    }
+    if (angraRequest.exchange (false) && numPins > 0)
+    {
+        int last = 0;
+        for (int i = 1; i < numPins; ++i) if (pinOrder[(size_t) i] > pinOrder[(size_t) last]) last = i;
+        for (int i = last; i < numPins - 1; ++i) { pins[(size_t) i] = pins[(size_t) i + 1]; pinOrder[(size_t) i] = pinOrder[(size_t) i + 1]; }
+        --numPins;
+        ++pinsVersion;
+    }
 }
 
 void KolvProcessor::emitMidi (juce::MidiBuffer& out, const Event& e, int offset)
@@ -151,9 +234,7 @@ void KolvProcessor::flushPending (juce::MidiBuffer& out, int numSamples, bool al
     {
         auto p = pending[(size_t) i];
         if (allNow || p.samplesLeft < numSamples)
-        {
             out.addEvent (juce::MidiMessage::noteOff (p.channel, p.note), allNow ? 0 : juce::jlimit (0, numSamples - 1, p.samplesLeft));
-        }
         else
         {
             p.samplesLeft -= numSamples;
@@ -167,6 +248,7 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
+    juce::AudioProcessLoadMeasurer::ScopedTimer timer (load, numSamples);
     buffer.clear();
     if (numSamples <= 0) return;
 
@@ -178,7 +260,9 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     }
     midi.clear();
 
+    handlePinRequests();
     readSettings();
+    rack.setPlayHead (getPlayHead());
 
     // Transport: host styr. Fristående: egen klocka med SPELA + TEMPO.
     bool playing = false;
@@ -201,16 +285,19 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         }
     }
     bpm = juce::jlimit (20.0, 400.0, bpm);
+    live.bpm.store (bpm, std::memory_order_relaxed);
 
     const bool midiOut = pMidiUt->load() > 0.5f;
     if (! playing && wasPlaying)
         flushPending (midi, numSamples, true); // stopp: släpp alla toner (ljudsvansarna får ringa ut)
     wasPlaying = playing;
 
-    if (std::abs (bpm - lastBpm) > 1.0e-3) { rack.setTempo (bpm); lastBpm = bpm; }
+    if (std::abs (bpm - lastBpm) > 1.0e-3) { engines.setTempo (bpm); lastBpm = bpm; }
 
     auto* outL = buffer.getWritePointer (0);
     auto* outR = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
+    const float* extLp[kLanes];
+    const float* extRp[kLanes];
 
     for (int start = 0; start < numSamples; start += kChunk)
     {
@@ -223,7 +310,8 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         tp.numSamples = n;
 
         const int count = seq.process (tp, events);
-        rack.applyMacros (seq.now());
+        const auto& now = seq.now();
+        engines.applyMacros (now);
 
         for (int i = 0; i < count; ++i)
         {
@@ -231,7 +319,19 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             if (midiOut) emitMidi (midi, events[i], start + events[i].offset);
         }
 
-        rack.render (events, count, tmpL.data(), tmpR.data(), n);
+        // Racket: spår med inladdad plugg spelas av pluggen
+        for (int l = 0; l < kLanes; ++l)
+        {
+            auto& L = extL[(size_t) l];
+            auto& R = extR[(size_t) l];
+            std::fill_n (L.data(), n, 0.0f);
+            std::fill_n (R.data(), n, 0.0f);
+            engines.external[(size_t) l] = rack.process (l, events, count, now.macro[l], L.data(), R.data(), n);
+            extLp[l] = L.data();
+            extRp[l] = R.data();
+        }
+
+        engines.render (events, count, tmpL.data(), tmpR.data(), n, extLp, extRp);
         std::copy_n (tmpL.data(), n, outL + start);
         if (outR) std::copy_n (tmpR.data(), n, outR + start);
     }
@@ -242,7 +342,9 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
     live.playing.store (playing, std::memory_order_relaxed);
     live.root.store (seq.rootNote + seq.now().rootShift, std::memory_order_relaxed);
+    live.numPins.store (numPins, std::memory_order_relaxed);
     publishLiveView ((long) std::floor ((ppq + numSamples / sr * bpm / 60.0) * 4.0));
+    live.cpu.store ((float) load.getLoadAsProportion(), std::memory_order_relaxed);
 }
 
 void KolvProcessor::publishLiveView (long globalStep)
@@ -280,17 +382,262 @@ void KolvProcessor::publishLiveView (long globalStep)
     live.arcBars.store (juce::jmax (1, c.arcBars()), std::memory_order_relaxed);
 }
 
+// ======================= LÄR =======================
+juce::String KolvProcessor::learnFromFiles (const juce::Array<juce::File>& files)
+{
+    std::vector<LearnNote> notes;
+    double offset = 0.0;
+    int bpmHint = 0, used = 0;
+    for (const auto& f : files)
+    {
+        juce::FileInputStream in (f);
+        if (! in.openedOk()) continue;
+        juce::MidiFile mf;
+        if (! mf.readFrom (in)) continue;
+        const int tpq = mf.getTimeFormat();
+        if (tpq <= 0) continue; // SMPTE-tid stöds inte
+        double fileEnd = 0.0;
+        for (int t = 0; t < mf.getNumTracks(); ++t)
+        {
+            const auto* seqT = mf.getTrack (t);
+            for (int i = 0; i < seqT->getNumEvents(); ++i)
+            {
+                const auto& m = seqT->getEventPointer (i)->message;
+                const double q = m.getTimeStamp() / (double) tpq;
+                fileEnd = juce::jmax (fileEnd, q);
+                if (m.isTempoMetaEvent() && bpmHint == 0)
+                    bpmHint = juce::roundToInt (60.0 / juce::jmax (1.0e-3, m.getTempoSecondsPerQuarterNote()));
+                if (m.isNoteOn())
+                    notes.push_back ({ offset + q, m.getNoteNumber(), m.getVelocity(), m.getChannel() });
+            }
+        }
+        offset += juce::jmax (4.0, std::ceil (fileEnd / 4.0 - 1.0e-6) * 4.0);
+        ++used;
+    }
+    if (used == 0) return juce::String::fromUTF8 ("Kunde inte läsa någon MIDI-fil.");
+    std::sort (notes.begin(), notes.end(), [] (const LearnNote& a, const LearnNote& b) { return a.ppq < b.ppq; });
+
+    const int cur = learnedIdx.load();
+    const int next = cur == 0 ? 1 : 0;
+    LearnedStyle ls;
+    char report[220] = {};
+    if (! learnStyle (notes.data(), (int) notes.size(), offset, bpmHint, ls, report, (int) sizeof (report)))
+        return juce::String::fromUTF8 (report);
+
+    juce::String name = files.size() == 1 ? files[0].getFileNameWithoutExtension() : juce::String::fromUTF8 ("LÄRD");
+    name = name.toUpperCase().substring (0, 30);
+    std::snprintf (ls.name, sizeof (ls.name), "%s", name.toRawUTF8());
+    learned[next] = ls;
+    learned[next].bind();
+    learnedIdx = next;
+    ++learnedVersion;
+
+    if (auto* p = apvts.getParameter ("stil"))
+    {
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->convertTo0to1 ((float) (kNumStyles + 1)));
+        p->endChangeGesture();
+    }
+    return juce::String::fromUTF8 (report);
+}
+
+juce::String KolvProcessor::learnedName() const
+{
+    const int li = learnedIdx.load();
+    return li >= 0 ? juce::String::fromUTF8 (learned[li].name) : juce::String();
+}
+
+// ======================= MIDI-EXPORT =======================
+juce::String KolvProcessor::exportMidi (const juce::File& file, int bars)
+{
+    Settings s = buildSettings();
+    std::array<Pin, kMaxPins> pinCopy {};
+    {
+        const juce::SpinLock::ScopedLockType sl (pinsLock);
+        for (int i = 0; i < numPins; ++i) pinCopy[(size_t) i] = pins[(size_t) i];
+        s.numPins = numPins;
+    }
+    s.pins = pinCopy.data();
+
+    auto offline = std::make_unique<Sequencer>();
+    offline->settings = s;
+    offline->swing = pSvang->load();
+    offline->rootNote = 36 + juce::jlimit (0, 11, (int) pRot->load());
+
+    const double bpm = live.bpm.load();
+    const double osr = 48000.0;
+    const int tpq = 960;
+    const bool perLane = pKanaler->load() > 0.5f;
+    const long total = (long) (bars * 4 * 60.0 / bpm * osr);
+
+    juce::MidiMessageSequence tracks[kLanes];
+    std::vector<Event> ev ((size_t) kMaxEvents);
+    for (long pos = 0; pos < total; pos += 512)
+    {
+        const int n = (int) juce::jmin<long> (512, total - pos);
+        Transport tp { true, pos / osr * bpm / 60.0, bpm, osr, n };
+        const int c = offline->process (tp, ev.data());
+        for (int i = 0; i < c; ++i)
+        {
+            const auto& e = ev[(size_t) i];
+            const double onQ = (pos + e.offset) / osr * bpm / 60.0;
+            const double offQ = onQ + juce::jmax (1, e.gate) / osr * bpm / 60.0;
+            const int ch = midiChannelFor (e.lane, perLane);
+            const auto vel = (juce::uint8) juce::jlimit (1, 127, juce::roundToInt (e.vel * 127.0f));
+            auto add = [&] (int note)
+            {
+                note = juce::jlimit (0, 127, note);
+                tracks[e.lane].addEvent (juce::MidiMessage::noteOn (ch, note, vel), std::round (onQ * tpq));
+                tracks[e.lane].addEvent (juce::MidiMessage::noteOff (ch, note), std::round (offQ * tpq));
+            };
+            if (e.lane == Stab) { add (e.note); add (e.note + 3); add (e.note + 7); add (e.note + 10); }
+            else add (e.note);
+        }
+    }
+
+    juce::MidiFile mf;
+    mf.setTicksPerQuarterNote (tpq);
+    juce::MidiMessageSequence tempoTrack;
+    tempoTrack.addEvent (juce::MidiMessage::tempoMetaEvent (juce::roundToInt (60000000.0 / bpm)), 0);
+    tempoTrack.addEvent (juce::MidiMessage::timeSignatureMetaEvent (4, 4), 0);
+    mf.addTrack (tempoTrack);
+    for (int l = 0; l < kLanes; ++l)
+    {
+        tracks[l].addEvent (juce::MidiMessage::textMetaEvent (3, juce::String::fromUTF8 (laneName (l))), 0);
+        tracks[l].sort();
+        tracks[l].updateMatchedPairs();
+        mf.addTrack (tracks[l]);
+    }
+
+    file.deleteFile();
+    juce::FileOutputStream out (file);
+    if (! out.openedOk()) return juce::String::fromUTF8 ("Kunde inte skriva filen.");
+    if (! mf.writeTo (out)) return juce::String::fromUTF8 ("Kunde inte skriva MIDI.");
+    return {};
+}
+
+// ======================= SPARA / LADDA =======================
 void KolvProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    if (auto xml = apvts.copyState().createXml())
+    auto state = apvts.copyState();
+    for (auto id : { "RACK", "LARD", "PINS" })
+        if (auto c = state.getChildWithName (id); c.isValid()) state.removeChild (c, nullptr);
+
+    state.appendChild (rack.save(), nullptr);
+
+    const int li = learnedIdx.load();
+    if (li >= 0)
+    {
+        const auto& L = learned[li];
+        juce::ValueTree t ("LARD");
+        t.setProperty ("name", juce::String::fromUTF8 (L.name), nullptr);
+        t.setProperty ("origin", juce::String::fromUTF8 (L.origin), nullptr);
+        for (int l = 0; l < 6; ++l)
+        {
+            t.setProperty ("pat" + juce::String (l), juce::String (L.pat[l]), nullptr);
+            t.setProperty ("slot" + juce::String (l), juce::String (L.slot[l]), nullptr);
+        }
+        const auto& S = L.style;
+        t.setProperty ("swing", S.swing, nullptr);
+        t.setProperty ("micro", S.microMax, nullptr);
+        t.setProperty ("bpm", S.bpmHint, nullptr);
+        juce::StringArray w, sc;
+        for (float x : S.laneWeight) w.add (juce::String (x));
+        for (auto x : S.scale) sc.add (juce::String ((int) x));
+        t.setProperty ("weights", w.joinIntoString (","), nullptr);
+        t.setProperty ("scale", sc.joinIntoString (","), nullptr);
+        state.appendChild (t, nullptr);
+    }
+
+    {
+        const juce::SpinLock::ScopedLockType sl (pinsLock);
+        juce::ValueTree t ("PINS");
+        for (int i = 0; i < numPins; ++i)
+        {
+            juce::ValueTree p ("PIN");
+            p.setProperty ("bar", (juce::int64) pins[(size_t) i].bar, nullptr);
+            for (int l = 0; l < kLanes; ++l) p.setProperty ("l" + juce::String (l), encodeGenome (pins[(size_t) i].lanes[l]), nullptr);
+            t.appendChild (p, nullptr);
+        }
+        state.appendChild (t, nullptr);
+    }
+
+    if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
 
 void KolvProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    if (auto xml = getXmlFromBinary (data, sizeInBytes))
-        if (xml->hasTagName (apvts.state.getType()))
-            apvts.replaceState (juce::ValueTree::fromXml (*xml));
+    auto xml = getXmlFromBinary (data, sizeInBytes);
+    if (! xml || ! xml->hasTagName (apvts.state.getType())) return;
+    auto tree = juce::ValueTree::fromXml (*xml);
+
+    const auto rackTree = tree.getChildWithName ("RACK").createCopy();
+    const auto lard = tree.getChildWithName ("LARD").createCopy();
+    const auto pinTree = tree.getChildWithName ("PINS").createCopy();
+    for (auto id : { "RACK", "LARD", "PINS" })
+        if (auto c = tree.getChildWithName (id); c.isValid()) tree.removeChild (c, nullptr);
+    apvts.replaceState (tree);
+
+    if (lard.isValid())
+    {
+        const int next = learnedIdx.load() == 0 ? 1 : 0;
+        LearnedStyle L;
+        std::snprintf (L.name, sizeof (L.name), "%s", lard.getProperty ("name").toString().toRawUTF8());
+        std::snprintf (L.origin, sizeof (L.origin), "%s", lard.getProperty ("origin").toString().toRawUTF8());
+        bool ok = true;
+        for (int l = 0; l < 6; ++l)
+        {
+            const auto p = lard.getProperty ("pat" + juce::String (l)).toString();
+            const auto s = lard.getProperty ("slot" + juce::String (l)).toString();
+            if (p.length() < 3 || p.length() > 32 || s.length() > 32) { ok = false; break; }
+            std::snprintf (L.pat[l], sizeof (L.pat[l]), "%s", p.toRawUTF8());
+            std::snprintf (L.slot[l], sizeof (L.slot[l]), "%s", s.toRawUTF8());
+        }
+        if (ok)
+        {
+            auto& S = L.style;
+            S.swing = (float) (double) lard.getProperty ("swing", 0.0);
+            S.microMax = (float) (double) lard.getProperty ("micro", 0.1);
+            S.bpmHint = (int) lard.getProperty ("bpm", 128);
+            const int lens[3][4] = { { 16, 15, 0, 0 }, { 16, 12, 0, 0 }, { 16, 5, 7, 0 } };
+            std::memcpy (S.lens, lens, sizeof (lens));
+            auto w = juce::StringArray::fromTokens (lard.getProperty ("weights").toString(), ",", "");
+            for (int i = 0; i < 6; ++i) S.laneWeight[i] = i < w.size() ? (float) w[i].getDoubleValue() : 1.0f;
+            S.laneWeight[0] = 0.0f;
+            const float ops[6] = { 0.6f, 1.5f, 1.0f, 0.6f, 1.2f, 1.0f };
+            std::memcpy (S.opWeight, ops, sizeof (ops));
+            S.cutChance = 0.1f; S.drive = 0.4f; S.dub = 0.5f; S.bright = 0.5f; S.reso = 0.4f;
+            auto sc = juce::StringArray::fromTokens (lard.getProperty ("scale").toString(), ",", "");
+            for (int i = 0; i < 8; ++i) S.scale[i] = (int8_t) (i < sc.size() ? juce::jlimit (-12, 12, sc[i].getIntValue()) : 0);
+            const int nearDefault[4] = { 0, 1, 3, 5 };
+            std::memcpy (S.near, nearDefault, sizeof (S.near));
+            learned[next] = L;
+            learned[next].bind();
+            learnedIdx = next;
+            ++learnedVersion;
+        }
+    }
+
+    if (pinTree.isValid())
+    {
+        const juce::SpinLock::ScopedLockType sl (pinsLock);
+        int n = 0;
+        for (const auto& p : pinTree)
+        {
+            if (n >= kMaxPins) break;
+            pins[(size_t) n].bar = (long) (juce::int64) p.getProperty ("bar", 0);
+            for (int l = 0; l < kLanes; ++l) pins[(size_t) n].lanes[l] = decodeGenome (p.getProperty ("l" + juce::String (l)).toString());
+            pinOrder[(size_t) n] = ++pinCounter;
+            ++n;
+        }
+        numPins = n;
+        ++pinsVersion;
+    }
+
+    // Pluggar laddas på message-tråden
+    std::weak_ptr<int> token = alive;
+    juce::MessageManager::callAsync ([this, token, rackTree] { if (! token.expired()) rack.restore (rackTree); });
 }
 
 juce::AudioProcessorEditor* KolvProcessor::createEditor() { return new KolvEditor (*this); }

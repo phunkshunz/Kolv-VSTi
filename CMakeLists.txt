@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(KOLV VERSION 0.5.0)
+project(KOLV VERSION 0.9.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -46,6 +46,8 @@ target_include_directories(Kolv PRIVATE src)
 target_compile_definitions(Kolv
     PUBLIC
         JUCE_ALSA=0
+        JUCE_PLUGINHOST_VST3=1
+        JUCE_PLUGINHOST_AU=1
         JUCE_JACK=0
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0

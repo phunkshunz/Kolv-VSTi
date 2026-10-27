@@ -2,6 +2,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "core/Rack.h"
+#include "core/Learner.h"
+#include "HostRack.h"
 #include <array>
 #include <atomic>
 
@@ -24,6 +26,9 @@ struct KolvLiveView
     std::atomic<int> arc { 0 };
     std::atomic<int> density { 0 };
     std::atomic<int> budget { 0 };
+    std::atomic<float> cpu { 0.0f };
+    std::atomic<int> numPins { 0 };
+    std::atomic<double> bpm { 126.0 };
 
     std::array<std::atomic<int>, kolv::kMaxSections> secPhase {};
     std::array<std::atomic<int>, kolv::kMaxSections> secStart {};
@@ -35,7 +40,7 @@ class KolvProcessor : public juce::AudioProcessor
 {
 public:
     KolvProcessor();
-    ~KolvProcessor() override = default;
+    ~KolvProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -62,8 +67,16 @@ public:
 
     bool isStandalone() const noexcept { return wrapperType == wrapperType_Standalone; }
 
+    // ---- message-tråden ----
+    juce::String learnFromFiles (const juce::Array<juce::File>& files); // LÄR: returnerar rapport
+    juce::String learnedName() const;
+    void requestGilla() noexcept { gillaRequest = true; }
+    void requestAngra() noexcept { angraRequest = true; }
+    juce::String exportMidi (const juce::File& file, int bars);       // tom sträng = OK
+
     juce::AudioProcessorValueTreeState apvts;
     KolvLiveView live;
+    HostRack rack;
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
@@ -71,9 +84,10 @@ private:
     static constexpr int kChunk = 512;
 
     kolv::Sequencer seq;
-    kolv::Rack rack;
+    kolv::Rack engines;
     kolv::Event events[kolv::kMaxEvents];
     std::array<float, kChunk> tmpL {}, tmpR {};
+    std::array<std::array<float, kChunk>, kolv::kLanes> extL {}, extR {};
 
     double sr = 44100.0;
     double lastBpm = -1.0;
@@ -83,6 +97,21 @@ private:
     bool settingsInit = false;
     int heldRoot = -1;         // tangent från MIDI-in (latchad), -1 = använd ROT-ratten
     int lastRootParam = -1;
+    juce::AudioProcessLoadMeasurer load;
+
+    // LÄR: dubbelbuffrad lärd stil
+    kolv::LearnedStyle learned[2];
+    std::atomic<int> learnedIdx { -1 };
+    std::atomic<uint32_t> learnedVersion { 0 };
+
+    // GILLA: fästen (ändras bara av audio-tråden på begäran; exporten kopierar under lås)
+    std::array<kolv::Pin, kolv::kMaxPins> pins {};
+    std::array<int, kolv::kMaxPins> pinOrder {}; // i vilken ordning de lades till (för ÅNGRA)
+    int numPins = 0, pinCounter = 0;
+    std::atomic<uint32_t> pinsVersion { 0 };
+    std::atomic<bool> gillaRequest { false }, angraRequest { false };
+    juce::SpinLock pinsLock;
+    std::shared_ptr<int> alive = std::make_shared<int> (0); // för callAsync efter att pluginet stängts
 
     struct PendingOff { int samplesLeft; int channel; int note; };
     std::array<PendingOff, 256> pending {};
@@ -97,7 +126,9 @@ private:
     std::atomic<float>* pEvighet {}; std::atomic<float>* pStilVandring {}; std::atomic<float>* pTonVandring {};
     std::array<std::atomic<float>*, kolv::kLanes> pLevel {}, pLock {};
 
+    kolv::Settings buildSettings();
     void readSettings();
+    void handlePinRequests();
     void emitMidi (juce::MidiBuffer& out, const kolv::Event& e, int sampleOffset);
     void flushPending (juce::MidiBuffer& out, int numSamples, bool allNow);
     void publishLiveView (long globalStep);
