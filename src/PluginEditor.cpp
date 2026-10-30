@@ -103,7 +103,11 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
     nextBtn.setButtonText (u8 ("▶"));
     nextBtn.setTooltip (u8 ("Nästa idé"));
     nextBtn.onClick = [this] { setStatus (proc.stepIdea (1)); refreshSlots(); };
-    for (auto* b : { &ideaBtn, &similarBtn, &prevBtn, &nextBtn }) addAndMakeVisible (*b);
+    gnistaBtn.setButtonText ("GNISTA");
+    gnistaBtn.setTooltip (u8 ("En oväntad förändring live: nytt ljud på ett spår, en ny bana, eko, kit, kaos eller sväng. Låten fortsätter."));
+    gnistaBtn.setColour (juce::TextButton::buttonColourId, coldDk.darker (0.3f));
+    gnistaBtn.onClick = [this] { setStatus (proc.gnista()); refreshSlots(); };
+    for (auto* b : { &ideaBtn, &similarBtn, &gnistaBtn, &prevBtn, &nextBtn }) addAndMakeVisible (*b);
     stil.setTooltip (u8 ("Rytmgrammatiken dirigenten följer. AUTO: seeden väljer, och med STILVANDRING glider den vidare mellan bågarna."));
     fras.setTooltip (u8 ("Takter mellan mutationerna."));
     langd.setTooltip (u8 ("Takter per låtbåge."));
@@ -592,14 +596,16 @@ void KolvEditor::resized()
     headerArea = r.removeFromTop (64);
     logoArea = headerArea.withWidth (120);
     {
-        auto ideas = headerArea.withTrimmedLeft (120 + 372).withWidth (296).withSizeKeepingCentre (296, 40);
-        ideaBtn.setBounds (ideas.removeFromLeft (118));
-        ideas.removeFromLeft (6);
-        similarBtn.setBounds (ideas.removeFromLeft (90).reduced (0, 4));
-        ideas.removeFromLeft (6);
-        prevBtn.setBounds (ideas.removeFromLeft (34).reduced (0, 4));
-        ideas.removeFromLeft (4);
-        nextBtn.setBounds (ideas.removeFromLeft (34).reduced (0, 4));
+        auto ideas = headerArea.withTrimmedLeft (120 + 342).withWidth (328).withSizeKeepingCentre (328, 40);
+        ideaBtn.setBounds (ideas.removeFromLeft (100));
+        ideas.removeFromLeft (5);
+        similarBtn.setBounds (ideas.removeFromLeft (82).reduced (0, 4));
+        ideas.removeFromLeft (5);
+        gnistaBtn.setBounds (ideas.removeFromLeft (68).reduced (0, 4));
+        ideas.removeFromLeft (5);
+        prevBtn.setBounds (ideas.removeFromLeft (30).reduced (0, 4));
+        ideas.removeFromLeft (3);
+        nextBtn.setBounds (ideas.removeFromLeft (30).reduced (0, 4));
     }
     r.removeFromTop (8);
     arcArea = r.removeFromTop (58);
@@ -780,7 +786,7 @@ void KolvEditor::paintHeader (juce::Graphics& g, juce::Rectangle<int> r)
     g.drawText ("KOLV", left.removeFromLeft (120), juce::Justification::centredLeft);
 
     {
-        auto sub = left.removeFromLeft (370);
+        auto sub = left.removeFromLeft (340);
         g.setColour (muted);
         g.setFont (juce::FontOptions (10.5f));
         g.drawText (u8 ("TECHNO-DIRIGENT · MASKINHALLEN"), sub.removeFromTop (22).withTrimmedTop (6), juce::Justification::bottomLeft);

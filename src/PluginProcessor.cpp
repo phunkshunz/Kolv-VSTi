@@ -1087,6 +1087,83 @@ juce::String KolvProcessor::newIdea()
     return describeIdea();
 }
 
+juce::String KolvProcessor::gnista()
+{
+    auto& r = juce::Random::getSystemRandom();
+    auto laneU8 = [] (int l) { return juce::String::fromUTF8 (laneName (l)); };
+    for (int attempt = 0; attempt < 8; ++attempt)
+    {
+        switch (r.nextInt (8))
+        {
+            case 0: // nytt ljud på ett spår som spelar BETONG-ljud
+            {
+                const int l = r.nextInt (kLanes);
+                if (rack.isLoaded (l) || source[(size_t) l] == "synt") break;
+                shuffleLaneSound (l);
+                return juce::String::fromUTF8 ("GNISTA: nytt ljud på ") + laneU8 (l) + ": " + laneSoundName (l);
+            }
+            case 1: // en ny bana
+            {
+                const int k = r.nextInt (kBanor);
+                randomizeBana (k);
+                const int t = (int) apvts.getRawParameterValue ("b" + juce::String (k + 1) + "mal")->load();
+                const int l = (int) apvts.getRawParameterValue ("b" + juce::String (k + 1) + "spar")->load();
+                return juce::String::fromUTF8 ("GNISTA: bana ") + juce::String (k + 1) + " = " + juce::String::fromUTF8 (banaTargetName (t))
+                     + juce::String::fromUTF8 (" på ") + (l >= kLanes ? juce::String ("ALLA") : laneU8 (l));
+            }
+            case 2: // eko på ett spår
+            {
+                const int pick[] = { Stab, Perc, Click, Hat };
+                const int l = pick[r.nextInt (4)];
+                const float v = 0.15f + r.nextFloat() * 0.45f;
+                setParam (("eko" + juce::String (l)).toRawUTF8(), v);
+                return juce::String::fromUTF8 ("GNISTA: eko på ") + laneU8 (l) + " " + juce::String (juce::roundToInt (v * 100)) + " %";
+            }
+            case 3: // nytt kit
+            {
+                const int k = 1 + r.nextInt (kNumKits);
+                setParam ("kit", (float) k);
+                refreshSounds();
+                return juce::String::fromUTF8 ("GNISTA: kit ") + currentKitName();
+            }
+            case 4: // KAOS
+            {
+                const float v = 0.15f + r.nextFloat() * 0.7f;
+                setParam ("kaos", v);
+                return juce::String::fromUTF8 ("GNISTA: KAOS ") + juce::String (juce::roundToInt (v * 100)) + " %";
+            }
+            case 5: // SKEV eller KROSS
+            {
+                const bool skev = r.nextBool();
+                const float v = r.nextFloat() < 0.3f ? 0.0f : r.nextFloat() * 0.5f;
+                setParam (skev ? "skev" : "kross", v);
+                return juce::String::fromUTF8 ("GNISTA: ") + (skev ? "SKEV " : "KROSS ") + juce::String (juce::roundToInt (v * 100)) + " %";
+            }
+            case 6: // vrid en bana som är igång
+            {
+                for (int tries = 0; tries < 8; ++tries)
+                {
+                    const int k = r.nextInt (kBanor);
+                    const juce::String id = "b" + juce::String (k + 1);
+                    if ((int) apvts.getRawParameterValue (id + "mal")->load() == BOff) continue;
+                    const int steps = (int) apvts.getRawParameterValue (id + "steg")->load();
+                    setParam ((id + "rot").toRawUTF8(), (float) r.nextInt (juce::jmax (1, steps)));
+                    setParam ((id + "slag").toRawUTF8(), (float) (1 + r.nextInt (juce::jmax (1, steps / 2))));
+                    return juce::String::fromUTF8 ("GNISTA: bana ") + juce::String (k + 1) + juce::String::fromUTF8 (" fick ny rytm");
+                }
+                break;
+            }
+            default: // SVÄNG
+            {
+                const float v = r.nextFloat() * 0.35f;
+                setParam ("svang", v);
+                return juce::String::fromUTF8 ("GNISTA: SVÄNG ") + juce::String (juce::roundToInt (v * 100)) + " %";
+            }
+        }
+    }
+    return juce::String::fromUTF8 ("GNISTA: inget att ändra just nu.");
+}
+
 juce::String KolvProcessor::similarIdea()
 {
     if (ideas.empty()) pushIdea (captureIdea());

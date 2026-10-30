@@ -45,7 +45,7 @@ private:
     DiceButton kitDice { juce::String::fromUTF8 ("Slumpa ett annat kit") };
 
     // idéer
-    juce::TextButton ideaBtn, similarBtn, prevBtn, nextBtn;
+    juce::TextButton ideaBtn, similarBtn, prevBtn, nextBtn, gnistaBtn;
     std::array<DiceButton, kolv::kLanes> soundDice;
     int lastKit = -2;
     juce::TextButton energiAuto { "AUTO" }, spela { "SPELA" }, midiUt { "MIDI UT" },

@@ -102,6 +102,7 @@ public:
     void randomizeBana (int k);    // tärningen på en bana
     juce::String randomizeBanor(); // nya banor: 3–5 igång, resten av
     juce::String newIdea();        // ny seed, stil AUTO, nytt kit och grundton, nya banor
+    juce::String gnista();         // en oväntad förändring live (ljud, bana, eko, kit, kaos ...)
     juce::String similarIdea();    // ny seed, samma stil och kit
     juce::String stepIdea (int dir);
     int ideaPosition() const noexcept { return ideaPos; }

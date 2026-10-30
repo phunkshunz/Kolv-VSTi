@@ -46,6 +46,7 @@ PERC      X . . . .   (5 steg mot 16 — polyrytm)
 3. Gillar du stilen och ljuden men inte mönstret? Tryck **LIKNANDE**.
 4. Ångrar du dig: **◀** går tillbaka till förra idén, **▶** framåt igen. KOLV minns de senaste 64.
 5. Byt ett enskilt ljud med **tärningen** bredvid spåret, eller välj ett eget i menyn.
+6. **GNISTA** slänger in en oväntad förändring medan låten går: nytt ljud på ett spår, en ny bana, eko, nytt kit, KAOS, SKEV/KROSS eller SVÄNG. Statusraden säger vad som hände.
 
 ### LJUD — BETONGS bibliotek
 
