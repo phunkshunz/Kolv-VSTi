@@ -65,6 +65,7 @@ public:
 
     void setMacro (int i, float v) noexcept override { if (i >= 0 && i < 4) m[i] = v; }
     void setTempo (double bpm) noexcept override { beatSec = 60.0f / (float) std::clamp (bpm, 40.0, 300.0); }
+    void setPitchOffset (float st) noexcept override { pitchOffset = st; }
 
     void trigger (int note, float vel, bool accent, int gateSamples) noexcept override
     {
@@ -99,7 +100,7 @@ public:
         v.active = true;
         v.data = s;
         v.pos = 0.0;
-        v.inc = s->sampleRate / std::max (1.0f, sr) * std::pow (2.0, semitones (note, *s) / 12.0);
+        v.inc = s->sampleRate / std::max (1.0f, sr) * std::pow (2.0, (semitones (note, *s) + pitchOffset) / 12.0);
         v.amp = (0.35f + 0.65f * vel) * (accent && role != SampleRole::Hat ? 1.1f : 1.0f);
         v.env = 1.0f;
         v.gate = (role == SampleRole::Bass || role == SampleRole::Stab) ? std::max (1, gateSamples) : -1;
@@ -224,7 +225,7 @@ private:
     SampleRole role;
     std::atomic<const SampleData*> main { nullptr }, accentAlt { nullptr };
     Voice voices[6];
-    float sr = 44100.0f, m[4] = { 0.5f, 0.5f, 0.5f, 0.3f }, beatSec = 60.0f / 126.0f;
+    float sr = 44100.0f, m[4] = { 0.5f, 0.5f, 0.5f, 0.3f }, beatSec = 60.0f / 126.0f, pitchOffset = 0.0f;
     Svf f1L, f1R, fbHp, fbLp, fbHp2, fbLp2;
     std::vector<float> bufL, bufR;
     int w = 0;

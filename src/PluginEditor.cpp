@@ -158,6 +158,10 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
         k.attach (s, "lvl" + juce::String (i), "NIV");
         k.setAccent (laneColour (i));
         addAndMakeVisible (k);
+        auto& ek = ekoKnob[(size_t) i];
+        ek.attach (s, "eko" + juce::String (i), "EKO");
+        ek.setAccent (cold);
+        addAndMakeVisible (ek);
 
         auto& sb = slotBtn[(size_t) i];
         sb.setTooltip (u8 ("Välj ljud: från kitet, ett eget ur biblioteket, KOLVs synt eller valfri VST3/AU"));
@@ -191,8 +195,41 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
         }
     }
 
+    // ---- flikar ----
+    const char* tabNames[3] = { "DIRIGENT", "BANOR", "STÖK" };
+    for (int t = 0; t < 3; ++t)
+    {
+        auto& b = tabBtn[(size_t) t];
+        b.setButtonText (u8 (tabNames[t]));
+        b.setClickingTogglesState (false);
+        b.onClick = [this, t] { showTab (t); };
+        addAndMakeVisible (b);
+    }
+    for (int k = 0; k < kolv::kBanor; ++k)
+    {
+        auto bp = std::make_unique<BanaPanel> (proc, k);
+        bp->onDice = [this, k] { proc.randomizeBana (k); setStatus (u8 ("Bana ") + juce::String (k + 1) + u8 (" slumpad.")); };
+        addChildComponent (*bp);
+        banaPanels.push_back (std::move (bp));
+    }
+    banorDice.setButtonText (u8 ("SLUMPA BANOR"));
+    banorDice.setTooltip (u8 ("Nya banor efter receptet: 3–5 igång, olika mål, spår och takter."));
+    banorDice.onClick = [this] { setStatus (proc.randomizeBanor()); };
+    addChildComponent (banorDice);
+
+    kross.attach (s, "kross", "KROSS");
+    skev.attach (s, "skev", "SKEV");
+    ekoFb.attach (s, "ekoFb", u8 ("ÅTERKOPPLING"));
+    ekoTon.attach (s, "ekoTon", "TON");
+    ekoNiv.attach (s, "ekoNiv", u8 ("NIVÅ"));
+    kross.setAccent (sodium); skev.setAccent (cold);
+    for (auto* k : { &kross, &skev, &ekoFb, &ekoTon, &ekoNiv }) addChildComponent (*k);
+    setupBox (ekoTid, s, "ekoTid"); ekoTidAtt = std::make_unique<BoxAtt> (s, "ekoTid", ekoTid);
+    addChildComponent (ekoTid);
+
     addChildComponent (about);
-    setSize (1260, 780);
+    setSize (1260, 820);
+    showTab (0);
     refreshSlots();
     startTimerHz (30);
 }
@@ -201,6 +238,23 @@ KolvEditor::~KolvEditor()
 {
     stopTimer();
     setLookAndFeel (nullptr);
+}
+
+void KolvEditor::showTab (int t)
+{
+    tab = juce::jlimit (0, 2, t);
+    for (int i = 0; i < 3; ++i)
+        tabBtn[(size_t) i].setColour (juce::TextButton::buttonColourId, i == tab ? sodiumDk : raised);
+    const bool d = tab == 0, b = tab == 1, st = tab == 2;
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &seed, &kaos, &energi, &svang, &pump, &volym, &dice, &stil, &fras, &langd, &rot, &kanaler, &kit,
+                                &kitDice, &energiAuto, &midiUt, &evighet, &stilVandring, &tonVandring, &learnBtn, &gillaBtn, &angraBtn, &exportBtn })
+        c->setVisible (d);
+    tempo.setVisible (d && proc.isStandalone());
+    spela.setVisible (d && proc.isStandalone());
+    for (auto& bp : banaPanels) bp->setVisible (b);
+    banorDice.setVisible (b);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &kross, &skev, &ekoFb, &ekoTon, &ekoNiv, &ekoTid }) c->setVisible (st);
+    repaint();
 }
 
 void KolvEditor::setStatus (const juce::String& s)
@@ -382,6 +436,7 @@ void KolvEditor::timerCallback()
         refreshSlots();
     }
     angraBtn.setEnabled (proc.live.numPins.load() > 0);
+    if (tab == 1) for (auto& bp : banaPanels) bp->tick();
     repaint (headerArea);
     repaint (arcArea);
     for (auto& g : gridAreas) repaint (g);
@@ -416,17 +471,17 @@ void KolvEditor::resized()
     r.removeFromTop (8);
     arcArea = r.removeFromTop (58);
     r.removeFromTop (10);
-    lanesArea = r.removeFromTop (6 * 50 + 16);
+    lanesArea = r.removeFromTop (6 * 46 + 16);
     r.removeFromTop (10);
     controlsArea = r;
 
     auto lanes = lanesArea.reduced (10, 8);
     for (int i = 0; i < kolv::kLanes; ++i)
     {
-        auto row = lanes.removeFromTop (50);
+        auto row = lanes.removeFromTop (46);
         laneRows[(size_t) i] = row;
 
-        auto slot = row.removeFromRight (400).reduced (0, 12);
+        auto slot = row.removeFromRight (400).reduced (0, 10);
         slotBtn[(size_t) i].setBounds (slot.removeFromLeft (148));
         slot.removeFromLeft (4);
         soundDice[(size_t) i].setBounds (slot.removeFromLeft (24).withSizeKeepingCentre (22, 22));
@@ -440,7 +495,9 @@ void KolvEditor::resized()
         }
 
         row.removeFromRight (8);
-        levelKnob[(size_t) i].setBounds (row.removeFromRight (52).withSizeKeepingCentre (52, 48).translated (0, 2));
+        levelKnob[(size_t) i].setBounds (row.removeFromRight (52).withSizeKeepingCentre (52, 46).translated (0, 1));
+        row.removeFromRight (2);
+        ekoKnob[(size_t) i].setBounds (row.removeFromRight (52).withSizeKeepingCentre (52, 46).translated (0, 1));
         row.removeFromRight (8);
         row.removeFromLeft (64);
         lockBtn[(size_t) i].setBounds (row.removeFromLeft (44).withSizeKeepingCentre (44, 22));
@@ -449,8 +506,28 @@ void KolvEditor::resized()
     }
 
     auto c = controlsArea.reduced (12, 10);
-    c.removeFromTop (22); // panelrubrik
+    {
+        auto tabs = c.removeFromTop (24);
+        for (auto& b : tabBtn) { b.setBounds (tabs.removeFromLeft (96).reduced (0, 1)); tabs.removeFromLeft (6); }
+        banorDice.setBounds (tabs.removeFromRight (130).reduced (0, 1));
+    }
+    c.removeFromTop (8);
     statusArea = c.removeFromBottom (18);
+    {
+        auto bc = c;
+        const int w = bc.getWidth() / kolv::kBanor;
+        for (auto& bp : banaPanels) bp->setBounds (bc.removeFromLeft (w).reduced (3, 0));
+    }
+    {
+        auto sc = c.withTrimmedTop (10);
+        auto place = [&] (juce::Component& k) { k.setBounds (sc.removeFromLeft (92).withHeight (110)); };
+        place (kross); place (skev);
+        sc.removeFromLeft (40);
+        auto tidCol = sc.removeFromLeft (120);
+        ekoTid.setBounds (tidCol.withHeight (26).translated (0, 30));
+        place (ekoFb); place (ekoTon); place (ekoNiv);
+        stokArea = c;
+    }
 
     const int kw = 80;
     auto knobs = c.removeFromLeft (kw * (proc.isStandalone() ? 7 : 6));
@@ -519,13 +596,30 @@ void KolvEditor::paint (juce::Graphics& g)
     paintArc (g, arcArea);
     paintLanes (g, lanesArea);
 
-    drawPanel (g, controlsArea, "DIRIGENT",
-               u8 ("en förändring per fras · KAOS ger fler · LÅS fryser · tärningen ger ny låt · GILLA fäster"));
+    drawPanel (g, controlsArea, {});
+    {
+        auto sub = controlsArea.reduced (12, 10).removeFromTop (24).withTrimmedLeft (3 * 102 + 10).withTrimmedRight (tab == 1 ? 140 : 0);
+        g.setColour (muted);
+        g.setFont (juce::FontOptions (10.0f));
+        const char* help[3] = { "en förändring per fras · KAOS ger fler · LÅS fryser · tärningen ger ny låt · GILLA fäster",
+                                "åtta euklidiska banor rycker i ljudet i egen takt · M1–M4 styr även dina VST:er · tärning per bana",
+                                "KROSS och SKEV på allt utom kicken · EKO: sändning per spår med EKO-ratten, eller kasta med en bana" };
+        g.drawText (u8 (help[tab]), sub, juce::Justification::centredRight, true);
+    }
+    if (tab == 2)
+    {
+        g.setColour (muted);
+        g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+        g.drawText (u8 ("STÖK"), kross.getBounds().withY (stokArea.getY()).withHeight (10).withWidth (200), juce::Justification::centredLeft);
+        g.drawText (u8 ("DUB-EKO"), ekoTid.getBounds().withY (stokArea.getY()).withHeight (10).withWidth (300), juce::Justification::centredLeft);
+        g.drawText ("TID", ekoTid.getBounds().translated (0, -14).withHeight (12), juce::Justification::centredLeft);
+    }
 
     g.setColour (muted);
     g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
     auto lbl = [&] (juce::ComboBox& b, const char* t)
     {
+        if (! b.isVisible()) return;
         g.drawText (u8 (t), b.getBounds().withX (b.getX() - 64).withWidth (58), juce::Justification::centredRight);
     };
     lbl (stil, "STIL");

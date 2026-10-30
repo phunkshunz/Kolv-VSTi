@@ -37,6 +37,9 @@ struct KolvLiveView
     std::array<std::atomic<int>, kolv::kMaxSections> secPhase {};
     std::array<std::atomic<int>, kolv::kMaxSections> secStart {};
     std::atomic<int> numSections { 0 };
+    std::array<std::atomic<float>, kolv::kBanor> banaLevel {};
+    std::array<std::atomic<long>, kolv::kBanor> banaStep {};
+    std::array<std::atomic<int>, kolv::kBanor> banaRot {};
     std::atomic<int> arcBars { 1 };
 };
 
@@ -94,8 +97,11 @@ public:
         int seed = 126, stil = 0, kit = 0, rot = 7;
         float svang = 0.15f;
         std::array<juce::String, kolv::kLanes> src;
+        std::vector<std::pair<juce::String, float>> extra; // banor, STÖK och eko-sändningar
     };
-    juce::String newIdea();        // ny seed, stil AUTO, nytt kit och grundton
+    void randomizeBana (int k);    // tärningen på en bana
+    juce::String randomizeBanor(); // nya banor: 3–5 igång, resten av
+    juce::String newIdea();        // ny seed, stil AUTO, nytt kit och grundton, nya banor
     juce::String similarIdea();    // ny seed, samma stil och kit
     juce::String stepIdea (int dir);
     int ideaPosition() const noexcept { return ideaPos; }
@@ -152,7 +158,16 @@ private:
     std::atomic<float>* pKit {};
     std::atomic<float>* pMidiUt {}; std::atomic<float>* pKanaler {};
     std::atomic<float>* pEvighet {}; std::atomic<float>* pStilVandring {}; std::atomic<float>* pTonVandring {};
-    std::array<std::atomic<float>*, kolv::kLanes> pLevel {}, pLock {};
+    std::array<std::atomic<float>*, kolv::kLanes> pLevel {}, pLock {}, pEko {};
+    std::atomic<float>* pKross {}; std::atomic<float>* pSkev {}; std::atomic<float>* pEkoTid {};
+    std::atomic<float>* pEkoFb {}; std::atomic<float>* pEkoTon {}; std::atomic<float>* pEkoNiv {};
+    std::array<std::array<std::atomic<float>*, 8>, kolv::kBanor> pBana {};
+
+    kolv::Banor banor;
+    std::array<kolv::Event, kolv::kLanes> lastEv {};
+    std::array<kolv::Event, 128> stutter {};
+    int numStutter = 0;
+    int applyBanor (int count, int n, double bpm);
 
     // ljud
     std::array<juce::String, kolv::kLanes> source;

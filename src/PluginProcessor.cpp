@@ -89,9 +89,50 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "kit", 1 }, "KIT", kits, 0));
     }
 
+    // STÖK
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "kross", 1 }, "KROSS", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "skev", 1 }, "SKEV", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ekoTid", 1 }, "EKO TID",
+                                                   StringArray { "1/16", "1/8", "1/8T", "1/8.", "1/4", "1/4.", "5/16" }, 3));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ekoFb", 1 }, String::fromUTF8 ("EKO ÅTERKOPPLING"), NormalisableRange<float> (0.0f, 1.0f), 0.55f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ekoTon", 1 }, "EKO TON", NormalisableRange<float> (0.0f, 1.0f), 0.45f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ekoNiv", 1 }, String::fromUTF8 ("EKO NIVÅ"), NormalisableRange<float> (0.0f, 1.0f), 0.7f, pct));
+
+    // BANOR: åtta euklidiska banor. Standard: fyra igång så att det lever direkt.
+    {
+        StringArray targets, lanes, rates;
+        for (int t = 0; t < kNumBanaTargets; ++t) targets.add (String::fromUTF8 (banaTargetName (t)));
+        for (int i = 0; i < kLanes; ++i) lanes.add (String::fromUTF8 (laneName (i)));
+        lanes.add ("ALLA");
+        for (int r = 0; r < kNumBanaRates; ++r) rates.add (banaRateName (r));
+        //                     mål      spår   steg slag rot takt djup  decay
+        const float def[kBanor][8] = { { BEko,     Stab, 8, 3, 2, 1, 0.8f, 0.35f },
+                                       { BFilter,  Hat, 16, 5, 0, 1, 0.6f, 0.25f },
+                                       { BStutter, Perc, 13, 2, 0, 1, 0.5f, 0.2f },
+                                       { BM1,      Bass, 7, 3, 0, 2, 0.4f, 0.5f },
+                                       { BOff,     Click, 16, 4, 0, 1, 0.7f, 0.3f },
+                                       { BOff,     Stab, 12, 5, 0, 4, 0.7f, 0.3f },
+                                       { BOff,     Perc, 9, 4, 1, 1, 0.7f, 0.3f },
+                                       { BOff,     kBanaAllLanes, 16, 3, 0, 7, 0.7f, 0.3f } };
+        for (int k = 0; k < kBanor; ++k)
+        {
+            const String id = "b" + String (k + 1), nm = String::fromUTF8 ("BANA ") + String (k + 1);
+            l.add (std::make_unique<AudioParameterChoice> (ParameterID { id + "mal", 1 }, nm + String::fromUTF8 (" MÅL"), targets, (int) def[k][0]));
+            l.add (std::make_unique<AudioParameterChoice> (ParameterID { id + "spar", 1 }, nm + String::fromUTF8 (" SPÅR"), lanes, (int) def[k][1]));
+            l.add (std::make_unique<AudioParameterInt> (ParameterID { id + "steg", 1 }, nm + " STEG", 1, 32, (int) def[k][2]));
+            l.add (std::make_unique<AudioParameterInt> (ParameterID { id + "slag", 1 }, nm + " SLAG", 0, 32, (int) def[k][3]));
+            l.add (std::make_unique<AudioParameterInt> (ParameterID { id + "rot", 1 }, nm + " ROTERA", 0, 31, (int) def[k][4]));
+            l.add (std::make_unique<AudioParameterChoice> (ParameterID { id + "takt", 1 }, nm + " TAKT", rates, (int) def[k][5]));
+            l.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "djup", 1 }, nm + " DJUP", NormalisableRange<float> (-1.0f, 1.0f), def[k][6], pct));
+            l.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "decay", 1 }, nm + " DECAY", NormalisableRange<float> (0.0f, 1.0f), def[k][7], pct));
+        }
+    }
+
     for (int i = 0; i < kLanes; ++i)
     {
         const String nm = String::fromUTF8 (laneName (i));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { laneId ("eko", i), 1 }, nm + " EKO", NormalisableRange<float> (0.0f, 1.0f),
+                                                      i == Stab ? 0.15f : (i == Perc || i == Click ? 0.08f : 0.0f), pct));
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { laneId ("lvl", i), 1 }, nm + " NIV", NormalisableRange<float> (0.0f, 1.5f), 1.0f, pct));
         l.add (std::make_unique<AudioParameterBool> (ParameterID { laneId ("las", i), 1 }, nm + String::fromUTF8 (" LÅS"), false));
     }
@@ -111,6 +152,14 @@ KolvProcessor::KolvProcessor()
     {
         pLevel[(size_t) i] = apvts.getRawParameterValue (laneId ("lvl", i));
         pLock[(size_t) i] = apvts.getRawParameterValue (laneId ("las", i));
+        pEko[(size_t) i] = apvts.getRawParameterValue (laneId ("eko", i));
+    }
+    pKross = get ("kross"); pSkev = get ("skev"); pEkoTid = get ("ekoTid"); pEkoFb = get ("ekoFb"); pEkoTon = get ("ekoTon"); pEkoNiv = get ("ekoNiv");
+    for (int k = 0; k < kBanor; ++k)
+    {
+        const juce::String id = "b" + juce::String (k + 1);
+        const char* suf[8] = { "mal", "spar", "steg", "slag", "rot", "takt", "djup", "decay" };
+        for (int j = 0; j < 8; ++j) pBana[(size_t) k][(size_t) j] = apvts.getRawParameterValue (id + suf[j]);
     }
     pKit = get ("kit");
     for (auto& ls : learned) ls.bind();
@@ -129,6 +178,10 @@ void KolvProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     sr = sampleRate > 0 ? sampleRate : 44100.0;
     engines.prepare (sr, kChunk);
+    engines.banor = &banor;
+    banor.prepare (sr);
+    numStutter = 0;
+    for (auto& e : lastEv) e.lane = -1;
     rack.prepare (sr, kChunk);
     load.reset (sr, juce::jmax (1, samplesPerBlock));
     lastBpm = -1.0;
@@ -175,8 +228,34 @@ void KolvProcessor::readSettings()
     if (rootParam != lastRootParam) { heldRoot = -1; lastRootParam = rootParam; }
     seq.rootNote = heldRoot >= 0 ? heldRoot : 36 + rootParam; // G -> 43 (G1)
 
-    for (int i = 0; i < kLanes; ++i) engines.level[(size_t) i] = pLevel[(size_t) i]->load();
+    for (int i = 0; i < kLanes; ++i)
+    {
+        engines.level[(size_t) i] = pLevel[(size_t) i]->load();
+        engines.ekoSend[(size_t) i] = pEko[(size_t) i]->load();
+    }
     engines.pump = pPump->load();
+    // STÖK
+    static const float ekoBeats[] = { 0.25f, 0.5f, 1.0f / 3.0f, 0.75f, 1.0f, 1.5f, 1.25f };
+    engines.ekoBeats = ekoBeats[juce::jlimit (0, 6, (int) pEkoTid->load())];
+    engines.ekoFb = pEkoFb->load() * 0.92f;
+    engines.ekoTone = pEkoTon->load();
+    engines.ekoLevel = pEkoNiv->load();
+    engines.kross = pKross->load();
+    engines.skev = pSkev->load();
+    // BANOR
+    for (int k = 0; k < kBanor; ++k)
+    {
+        auto& b = banor.set[k];
+        const auto& p = pBana[(size_t) k];
+        b.target = juce::jlimit (0, kNumBanaTargets - 1, (int) p[0]->load());
+        b.lane   = juce::jlimit (0, kBanaAllLanes, (int) p[1]->load());
+        b.steps  = juce::jlimit (1, 32, (int) p[2]->load());
+        b.hits   = juce::jlimit (0, 32, (int) p[3]->load());
+        b.rot    = juce::jlimit (0, 31, (int) p[4]->load());
+        b.rate   = juce::jlimit (0, kNumBanaRates - 1, (int) p[5]->load());
+        b.depth  = p[6]->load();
+        b.decay  = p[7]->load();
+    }
     engines.master = pVolym->load() * 1.2f;
 }
 
@@ -323,9 +402,21 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         tp.sampleRate = sr;
         tp.numSamples = n;
 
-        const int count = seq.process (tp, events);
+        int count = seq.process (tp, events);
         const auto& now = seq.now();
-        engines.applyMacros (now);
+
+        // BANOR: räkna fram pulserna för det här blocket och låt dem röra mönstret
+        banor.process (playing, tp.ppq, bpm, n);
+        count = applyBanor (count, n, bpm);
+        float off[kLanes][kMacros] {};
+        float macroAdj[kLanes][kMacros] {};
+        for (int l = 0; l < kLanes; ++l)
+            for (int m = 0; m < kMacros; ++m)
+            {
+                off[l][m] = banor.mod (BM1 + m, l, n / 2);
+                macroAdj[l][m] = juce::jlimit (0.0f, 1.0f, now.macro[l][m] + off[l][m]);
+            }
+        engines.applyMacros (now, off);
 
         for (int i = 0; i < count; ++i)
         {
@@ -340,7 +431,7 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             auto& R = extR[(size_t) l];
             std::fill_n (L.data(), n, 0.0f);
             std::fill_n (R.data(), n, 0.0f);
-            engines.external[(size_t) l] = rack.process (l, events, count, now.macro[l], L.data(), R.data(), n);
+            engines.external[(size_t) l] = rack.process (l, events, count, macroAdj[l], L.data(), R.data(), n);
             extLp[l] = L.data();
             extRp[l] = R.data();
         }
@@ -361,8 +452,77 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     live.cpu.store ((float) load.getLoadAsProportion(), std::memory_order_relaxed);
 }
 
+// BANOR som ändrar händelserna: Ton (transponerar), Stutter (upprepar senaste slaget snabbt)
+int KolvProcessor::applyBanor (int count, int n, double bpm)
+{
+    // Ton: bas, stab och perc får nya toner (även MIDI ut), trummorna stäms om i sampelmotorn
+    for (int l = 0; l < kLanes; ++l)
+    {
+        if (! banor.any (BTon, l)) { engines.setPitchOffset (l, 0.0f); continue; }
+        bool set = false;
+        for (int i = 0; i < count; ++i)
+        {
+            auto& e = events[i];
+            if (e.lane != l) continue;
+            const float semis = banor.mod (BTon, l, e.offset) * 12.0f;
+            if (l == Bass || l == Stab || l == Perc) e.note = juce::jlimit (0, 127, e.note + juce::roundToInt (semis));
+            else if (! set) { engines.setPitchOffset (l, semis); set = true; }
+        }
+    }
+
+    for (int i = 0; i < count; ++i) lastEv[(size_t) events[i].lane] = events[i];
+
+    // Stutter: varje slag kastar 2–4 snabba upprepningar (1/32) av spårets senaste ton
+    const int spacing = juce::jmax (1, (int) (sr * 60.0 / bpm / 8.0));
+    for (int k = 0; k < kBanor; ++k)
+    {
+        const auto& b = banor.set[k];
+        if (b.target != BStutter) continue;
+        const int reps = 2 + juce::roundToInt (std::abs (b.depth) * 2.0f);
+        for (int h = 0; h < banor.numHits[k]; ++h)
+            for (int l = 0; l < kLanes; ++l)
+            {
+                if (! b.actsOn (l) || lastEv[(size_t) l].lane != l) continue;
+                for (int r = 0; r < reps && numStutter < (int) stutter.size(); ++r)
+                {
+                    auto e = lastEv[(size_t) l];
+                    e.offset = banor.hitOffset[k][h] + r * spacing;
+                    e.vel = juce::jlimit (0.05f, 1.0f, e.vel * (1.0f - 0.15f * (float) r));
+                    e.gate = juce::jmin (e.gate, spacing);
+                    e.accent = false;
+                    stutter[(size_t) numStutter++] = e;
+                }
+            }
+    }
+
+    // lägg in de upprepningar som hamnar i det här blocket, spara resten
+    int keep = 0;
+    for (int i = 0; i < numStutter; ++i)
+    {
+        auto e = stutter[(size_t) i];
+        if (e.offset < n)
+        {
+            if (count < kMaxEvents) events[count++] = e;
+        }
+        else
+        {
+            e.offset -= n;
+            stutter[(size_t) keep++] = e;
+        }
+    }
+    numStutter = keep;
+    std::stable_sort (events, events + count, [] (const Event& a, const Event& b) { return a.offset < b.offset; });
+    return count;
+}
+
 void KolvProcessor::publishLiveView (long globalStep)
 {
+    for (int k = 0; k < kBanor; ++k)
+    {
+        live.banaLevel[(size_t) k].store (banor.level[k], std::memory_order_relaxed);
+        live.banaStep[(size_t) k].store (banor.stepIndexNow[k], std::memory_order_relaxed);
+        live.banaRot[(size_t) k].store (banor.extraRotation (k), std::memory_order_relaxed);
+    }
     const auto& st = seq.now();
     for (int l = 0; l < kLanes; ++l)
     {
@@ -788,6 +948,71 @@ void KolvProcessor::setParam (const char* id, float plain)
     }
 }
 
+// Banor slumpas efter ett recept, så att det blir techno och inte brus
+void KolvProcessor::randomizeBana (int k)
+{
+    auto& r = juce::Random::getSystemRandom();
+    auto pick = [&] (std::initializer_list<std::pair<int, int>> w)
+    {
+        int total = 0; for (auto& x : w) total += x.second;
+        int v = r.nextInt (juce::jmax (1, total));
+        for (auto& x : w) { if (v < x.second) return x.first; v -= x.second; }
+        return w.begin()->first;
+    };
+    const int t = pick ({ { BEko, 18 }, { BFilter, 18 }, { BStutter, 12 }, { BTon, 10 }, { BKross, 10 }, { BHacka, 10 },
+                          { BM1, 6 }, { BM2, 3 }, { BM3, 2 }, { BM4, 2 }, { BRotate, 5 } });
+    int lane = 0;
+    switch (t)
+    {
+        case BEko:     lane = pick ({ { Stab, 5 }, { Perc, 4 }, { Click, 4 }, { Hat, 2 }, { Bass, 1 } }); break;
+        case BTon:     lane = pick ({ { Perc, 5 }, { Stab, 3 }, { Bass, 2 }, { Click, 2 }, { Hat, 1 } }); break;
+        case BStutter: lane = pick ({ { Perc, 4 }, { Hat, 3 }, { Click, 3 }, { Stab, 2 }, { Bass, 1 } }); break;
+        case BHacka:   lane = pick ({ { Stab, 3 }, { Bass, 3 }, { Hat, 2 }, { kBanaAllLanes, 2 } }); break;
+        case BFilter:  lane = pick ({ { Hat, 3 }, { Stab, 3 }, { Bass, 3 }, { Perc, 2 }, { kBanaAllLanes, 1 } }); break;
+        case BKross:   lane = pick ({ { Perc, 3 }, { Click, 3 }, { Hat, 2 }, { Stab, 2 }, { kBanaAllLanes, 1 } }); break;
+        default:       lane = pick ({ { Bass, 4 }, { Stab, 3 }, { Perc, 2 }, { Hat, 1 } }); break;
+    }
+    static const int stepChoices[] = { 5, 7, 8, 9, 11, 12, 13, 16, 16, 16 };
+    const int steps = stepChoices[r.nextInt (10)];
+    const int hits = 1 + r.nextInt (juce::jmax (1, steps / 2));
+    const int rate = pick ({ { 1, 40 }, { 2, 15 }, { 4, 12 }, { 6, 10 }, { 7, 8 }, { 0, 8 }, { 5, 5 }, { 8, 4 } });
+    float depth = 0.35f + r.nextFloat() * 0.55f;
+    if ((t == BFilter || t == BTon) && r.nextFloat() < 0.35f) depth = -depth;
+    const juce::String id = "b" + juce::String (k + 1);
+    setParam ((id + "mal").toRawUTF8(), (float) t);
+    setParam ((id + "spar").toRawUTF8(), (float) lane);
+    setParam ((id + "steg").toRawUTF8(), (float) steps);
+    setParam ((id + "slag").toRawUTF8(), (float) hits);
+    setParam ((id + "rot").toRawUTF8(), (float) r.nextInt (steps));
+    setParam ((id + "takt").toRawUTF8(), (float) rate);
+    setParam ((id + "djup").toRawUTF8(), depth);
+    setParam ((id + "decay").toRawUTF8(), 0.1f + r.nextFloat() * 0.5f);
+}
+
+juce::String KolvProcessor::randomizeBanor()
+{
+    auto& r = juce::Random::getSystemRandom();
+    const int active = 3 + r.nextInt (3);
+    for (int k = 0; k < kBanor; ++k)
+    {
+        if (k < active) randomizeBana (k);
+        else setParam (("b" + juce::String (k + 1) + "mal").toRawUTF8(), (float) BOff);
+    }
+    return juce::String::fromUTF8 ("Nya banor: ") + juce::String (active) + juce::String::fromUTF8 (" igång.");
+}
+
+namespace
+{
+juce::StringArray extraIdeaParams()
+{
+    juce::StringArray ids { "kross", "skev", "ekoTid", "ekoFb", "ekoTon", "ekoNiv" };
+    for (int i = 0; i < kLanes; ++i) ids.add ("eko" + juce::String (i));
+    const char* suf[8] = { "mal", "spar", "steg", "slag", "rot", "takt", "djup", "decay" };
+    for (int k = 0; k < kBanor; ++k) for (auto* x : suf) ids.add ("b" + juce::String (k + 1) + x);
+    return ids;
+}
+} // namespace
+
 KolvProcessor::Idea KolvProcessor::captureIdea() const
 {
     Idea i;
@@ -797,6 +1022,8 @@ KolvProcessor::Idea KolvProcessor::captureIdea() const
     i.rot = (int) pRot->load();
     i.svang = pSvang->load();
     i.src = source;
+    for (const auto& id : extraIdeaParams())
+        if (auto* v = apvts.getRawParameterValue (id)) i.extra.push_back ({ id, v->load() });
     return i;
 }
 
@@ -808,6 +1035,7 @@ void KolvProcessor::applyIdea (const Idea& i)
     setParam ("rot", (float) i.rot);
     setParam ("svang", i.svang);
     source = i.src;
+    for (const auto& [id, v] : i.extra) setParam (id.toRawUTF8(), v);
     heldRoot = -1;
     clearPinsRequest = true; // fästen hör till den gamla idén
     refreshSounds();
@@ -848,7 +1076,12 @@ juce::String KolvProcessor::newIdea()
     i.svang = juce::jlimit (0.0f, 0.4f, 0.05f + rnd.nextFloat() * 0.25f);
     for (auto& x : i.src) x = {};
     applyIdea (i);
-    pushIdea (i);
+    randomizeBanor();
+    // lite STÖK ibland
+    setParam ("skev", rnd.nextFloat() < 0.3f ? rnd.nextFloat() * 0.4f : 0.0f);
+    setParam ("kross", rnd.nextFloat() < 0.2f ? rnd.nextFloat() * 0.35f : 0.0f);
+    setParam ("ekoTid", (float) (rnd.nextFloat() < 0.6f ? 3 : rnd.nextInt (7)));
+    pushIdea (captureIdea());
     return describeIdea();
 }
 

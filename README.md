@@ -65,6 +65,24 @@ Varje spår spelar ett ljud från BETONGS kit:
 - **Tärningen** bredvid spåret ger ett nytt ljud av samma sort.
 - Dirigentens rattar styr ljuden som vanligt: M1 öppenhet (hur länge ljudet ringer, följer energin), M2 klang, M3 tonhöjd på trummor, M4 drive.
 
+### BANOR — från gamla KOLV
+
+Åtta euklidiska banor som rycker i ljudet i sin egen takt, helt oberoende av mönstret. Fliken **BANOR**.
+
+- **MÅL:** Filter (plus stänger, minus öppnar ett högpass), Ton (tonhopp, zap), Eko-kast (kastar slaget in i dub-ekot), Kross, Hacka, Stutter (2–4 snabba upprepningar av spårets senaste slag), M1–M4 och Rotera nästa.
+- **M1–M4** styr spårets makron. Har spåret en inladdad VST med kopplade rattar, så rycker banan i **pluggens rattar**.
+- **SPÅR:** vilket spår, eller ALLA.
+- **TAKT:** 1/32, 1/16, 1/8, 1/4, 1/16T, 1/8T, 3/16, 5/16 eller 5-del. Olika takter mot varandra ger riktig polyrytm.
+- **STEG, SLAG, ROT:** själva rytmen, till exempel 5 slag av 16. **DJUP** (minus vänder) och **DECAY** (hur länge pulsen klingar).
+- **Rotera nästa:** varje slag vrider nästa banas rytm ett steg, så banorna knuffar på varandra.
+- Tärning per bana, **SLUMPA BANOR** för nya, och **NY IDÉ** slumpar banorna också. Stutter och tonhopp går även ut som MIDI.
+
+### STÖK och EKO
+
+- **KROSS:** lo-fi (bitar och samplerate) på allt utom kicken.
+- **SKEV:** bandvobbel, wow och flutter, på allt utom kicken.
+- **DUB-EKO:** tempo-synkat ping-pong med TID, ÅTERKOPPLING, TON och NIVÅ. Varje spår har en **EKO**-ratt för sändning, och banorna kan kasta enstaka slag in i ekot.
+
 ### STIL — rytmgrammatiken
 
 Varje stil har ett grundmönster per spår, en lista över **vilka steg som får fyllas i** när dirigenten muterar, tillåtna polymeter-längder, swing, hur sent saker får snubbla, vilka spår som ändras oftast och vilka bastoner som är tillåtna. Mönstret vandrar bort från grunden och **dras tillbaka** ju längre bort det kommit. Saker försvinner och kommer igen, det är hypnos och inte drift. **AUTO** låter seeden välja stil.
@@ -173,6 +191,7 @@ Makro 0 är alltid "öppenhet" och följer låtens energi. Makro 1–3 är motor
 | `src/core/Sequencer.h` | Host-PPQ till sampelexakta händelser. |
 | `src/core/Engines.h` | Syntmotorerna: kick, hat, click, perc, bas, dub-stab med ping-pong-delay. |
 | `src/core/SampleEngine.h` | Spelar BETONG-ljud på ett spår, stämmer bas och stab efter tonarten. |
+| `src/core/Banor.h` | De åtta euklidiska banorna. |
 | `src/core/Kits.h` | De 44 kiten och vilka kit som hör till vilken stil. |
 | `src/SampleLib.cpp` | Ljudbiblioteket: avkodar FLAC-filerna i `assets/library`. |
 | `src/core/Rack.h` | Motorerna, sidechain-pump och master. |

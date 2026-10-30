@@ -1,15 +1,68 @@
 #pragma once
 // KOLV — RACKET
-// Sex motorer, en per spår. Kicken pumpar allt annat (inbyggd sidechain), sedan mjuk master-mättnad.
+// Sex spår. Varje spår spelar ett BETONG-ljud (sampelmotorn), KOLVs synt eller en inladdad plugg.
+// Sedan, per spår: BANOR-insatser (filter, kross, hacka) och sändning till dub-ekot.
+// Mastern: STÖK (KROSS och SKEV på allt utom kicken), ekot, kickens pump och mjuk mättning.
 // Byt motor: rack.setEngine (kolv::Bass, std::make_unique<DinArmeringBas>()) — anropas INTE från audio-tråden.
 
 #include "Engines.h"
 #include "SampleEngine.h"
 #include "Sequencer.h"
+#include "Banor.h"
 #include <array>
+#include <atomic>
 
 namespace kolv
 {
+
+// Tempo-synkat ping-pong-eko med mörk, bandig återkoppling (som i gamla KOLV)
+struct DubEcho
+{
+    std::vector<float> bufL, bufR;
+    int w = 0;
+    float sr = 44100.0f;
+    Svf hpL, hpR, lpL, lpR;
+    float wobPh = 0.0f;
+
+    void prepare (double s)
+    {
+        sr = (float) s;
+        const size_t len = (size_t) (sr * 3.2f) + 8;
+        bufL.assign (len, 0.0f); bufR.assign (len, 0.0f);
+        reset();
+    }
+    void reset() noexcept
+    {
+        std::fill (bufL.begin(), bufL.end(), 0.0f); std::fill (bufR.begin(), bufR.end(), 0.0f);
+        w = 0; hpL.reset(); hpR.reset(); lpL.reset(); lpR.reset();
+    }
+
+    // in: mono-sändning. Adderar ekot (bara det våta) till L/R.
+    void process (const float* in, float* L, float* R, int n, float delaySec, float fb, float tone, float level) noexcept
+    {
+        if (bufL.empty()) return;
+        const int len = (int) bufL.size();
+        const float base = std::clamp (delaySec * sr, 8.0f, (float) len - 8.0f);
+        hpL.set (220.0f, 0.7f, sr); hpR.set (220.0f, 0.7f, sr);
+        const float cut = expo (900.0f, 9000.0f, tone);
+        lpL.set (cut, 0.8f, sr); lpR.set (cut, 0.8f, sr);
+        const float wInc = 0.45f / sr;
+        for (int i = 0; i < n; ++i)
+        {
+            wobPh += wInc; if (wobPh >= 1.0f) wobPh -= 1.0f;
+            const float d = base * (1.0f + 0.003f * std::sin (kTwoPi * wobPh)); // lite band-vobbel
+            float rp = (float) w - d; while (rp < 0.0f) rp += (float) len;
+            const int r0 = (int) rp; const int r1 = (r0 + 1) % len; const float fr = rp - (float) r0;
+            const float dl = bufL[(size_t) r0] + (bufL[(size_t) r1] - bufL[(size_t) r0]) * fr;
+            const float dr = bufR[(size_t) r0] + (bufR[(size_t) r1] - bufR[(size_t) r0]) * fr;
+            // ping-pong: in vänster, studsar höger
+            bufL[(size_t) w] = std::tanh (in[i] + lpL.lp (hpL.hp (dr)) * fb);
+            bufR[(size_t) w] = std::tanh (lpR.lp (hpR.hp (dl)) * fb);
+            if (++w >= len) w = 0;
+            L[i] += dl * level; R[i] += dr * level;
+        }
+    }
+};
 
 class Rack
 {
@@ -27,6 +80,7 @@ public:
         for (int l = 0; l < kLanes; ++l) samplers[(size_t) l] = std::make_unique<SampleEngine> (roles[l]);
         for (auto& u : useSample) u.store (false);
         level.fill (1.0f);
+        ekoSend.fill (0.0f);
     }
 
     void setEngine (int lane, std::unique_ptr<IEngine> e)
@@ -54,37 +108,65 @@ public:
         maxBlock = std::max (1, maxBlockSize);
         for (auto& e : engines) e->prepare (sr, maxBlock);
         for (auto& e : samplers) e->prepare (sr, maxBlock);
+        for (auto& b : laneL) b.assign ((size_t) maxBlock, 0.0f);
+        for (auto& b : laneR) b.assign ((size_t) maxBlock, 0.0f);
         kickL.assign ((size_t) maxBlock, 0.0f); kickR.assign ((size_t) maxBlock, 0.0f);
         busL.assign ((size_t) maxBlock, 0.0f);  busR.assign ((size_t) maxBlock, 0.0f);
+        ekoIn.assign ((size_t) maxBlock, 0.0f);
         pumpShape.assign ((size_t) maxBlock, 0.0f);
-        pumpEnv = 0.0f;
+        skevL.assign ((size_t) (sr * 0.05) + 8, 0.0f); skevR.assign (skevL.size(), 0.0f);
+        echo.prepare (sr);
+        reset();
     }
 
-    void reset() noexcept { for (auto& e : engines) e->reset(); for (auto& e : samplers) e->reset(); pumpEnv = 0.0f; }
+    void reset() noexcept
+    {
+        for (auto& e : engines) e->reset();
+        for (auto& e : samplers) e->reset();
+        for (auto& f : insL) f.reset();
+        for (auto& f : insR) f.reset();
+        for (auto& c : crushHold) c = {};
+        echo.reset();
+        std::fill (skevL.begin(), skevL.end(), 0.0f); std::fill (skevR.begin(), skevR.end(), 0.0f);
+        skevW = 0; pumpEnv = 0.0f;
+    }
 
     void setTempo (double bpm) noexcept
     {
         for (auto& e : engines) e->setTempo (bpm);
         for (auto& e : samplers) e->setTempo (bpm);
+        beatSec = (float) (60.0 / std::clamp (bpm, 40.0, 300.0));
         // pumpen återhämtar sig på ungefär en halv slag
         pumpCoef = decayCoef ((float) (30.0 / std::clamp (bpm, 40.0, 300.0)), (float) sr);
     }
 
-    void applyMacros (const BarState& st) noexcept
+    void applyMacros (const BarState& st, const float (*offset)[kMacros] = nullptr) noexcept
     {
         for (int l = 0; l < kLanes; ++l)
             for (int m = 0; m < kMacros; ++m)
             {
-                engines[(size_t) l]->setMacro (m, st.macro[l][m]);
-                samplers[(size_t) l]->setMacro (m, st.macro[l][m]);
+                const float v = std::clamp (st.macro[l][m] + (offset ? offset[l][m] : 0.0f), 0.0f, 1.0f);
+                engines[(size_t) l]->setMacro (m, v);
+                samplers[(size_t) l]->setMacro (m, v);
             }
     }
 
+    void setPitchOffset (int lane, float semis) noexcept
+    {
+        engines[(size_t) lane]->setPitchOffset (semis);
+        samplers[(size_t) lane]->setPitchOffset (semis);
+    }
+
     std::array<float, kLanes> level {};
+    std::array<float, kLanes> ekoSend {};  // 0..1 konstant sändning till ekot
     // Spår som spelas av en extern plugg (racket): inbyggd motor tystas, externt ljud läggs in i stället
     std::array<bool, kLanes> external {};
     float pump = 0.5f;     // 0..1 sidechain-djup
     float master = 0.8f;
+    // STÖK
+    float kross = 0.0f, skev = 0.0f;
+    float ekoBeats = 0.75f, ekoFb = 0.55f, ekoTone = 0.45f, ekoLevel = 0.7f;
+    const Banor* banor = nullptr;  // insatser per spår (filter, kross, hacka, eko-kast)
 
     // Renderar n sampel (n <= maxBlock) och skriver (inte adderar) till outL/outR.
     void render (const Event* ev, int numEvents, float* outL, float* outR, int n,
@@ -92,9 +174,13 @@ public:
     {
         if (kickL.empty()) return;
         n = std::min (n, maxBlock);
-        std::fill_n (kickL.data(), n, 0.0f); std::fill_n (kickR.data(), n, 0.0f);
-        std::fill_n (busL.data(), n, 0.0f);  std::fill_n (busR.data(), n, 0.0f);
+        for (int l = 0; l < kLanes; ++l)
+        {
+            std::fill_n (laneL[(size_t) l].data(), n, 0.0f);
+            std::fill_n (laneR[(size_t) l].data(), n, 0.0f);
+        }
 
+        // 1. motorerna, sampelexakt mellan händelserna
         int pos = 0, e = 0;
         while (pos < n)
         {
@@ -106,20 +192,61 @@ public:
             }
             const int next = e < numEvents ? std::min (n, std::max (pos + 1, ev[e].offset)) : n;
             const int len = next - pos;
-            renderSegment (pos, len);
+            for (int i = 0; i < len; ++i)
+            {
+                if (pumpTrigger) { pumpEnv = 1.0f; pumpTrigger = false; }
+                pumpShape[(size_t) (pos + i)] = pumpEnv;
+                pumpEnv *= pumpCoef;
+            }
+            for (int l = 0; l < kLanes; ++l)
+                if (! external[(size_t) l])
+                    renderLane (l, laneL[(size_t) l].data() + pos, laneR[(size_t) l].data() + pos, len);
             pos = next;
         }
 
+        // 2. pluggar i racket
         if (extL != nullptr && extR != nullptr)
             for (int l = 0; l < kLanes; ++l)
             {
                 if (! external[(size_t) l] || extL[l] == nullptr || extR[l] == nullptr) continue;
-                float* L = l == Kick ? kickL.data() : busL.data();
-                float* R = l == Kick ? kickR.data() : busR.data();
-                const float g = level[(size_t) l];
-                for (int i = 0; i < n; ++i) { L[i] += extL[l][i] * g; R[i] += extR[l][i] * g; }
+                float* L = laneL[(size_t) l].data();
+                float* R = laneR[(size_t) l].data();
+                for (int i = 0; i < n; ++i) { L[i] += extL[l][i]; R[i] += extR[l][i]; }
             }
 
+        // 3. BANOR-insatser per spår
+        if (banor != nullptr)
+            for (int l = 0; l < kLanes; ++l) inserts (l, n);
+
+        // 4. mixa: kick för sig (pumpar), resten på bussen, sändningar till ekot
+        std::fill_n (kickL.data(), n, 0.0f); std::fill_n (kickR.data(), n, 0.0f);
+        std::fill_n (busL.data(), n, 0.0f);  std::fill_n (busR.data(), n, 0.0f);
+        std::fill_n (ekoIn.data(), n, 0.0f);
+        for (int l = 0; l < kLanes; ++l)
+        {
+            const float g = level[(size_t) l];
+            float* L = l == Kick ? kickL.data() : busL.data();
+            float* R = l == Kick ? kickR.data() : busR.data();
+            const float* a = laneL[(size_t) l].data();
+            const float* b = laneR[(size_t) l].data();
+            for (int i = 0; i < n; ++i) { L[i] += a[i] * g; R[i] += b[i] * g; }
+
+            const bool throws = banor != nullptr && banor->any (BEko, l);
+            if (ekoSend[(size_t) l] <= 0.0001f && ! throws) continue;
+            for (int i = 0; i < n; ++i)
+            {
+                float s = ekoSend[(size_t) l];
+                if (throws) s += std::fabs (banor->mod (BEko, l, i));
+                ekoIn[(size_t) i] += (a[i] + b[i]) * 0.5f * g * std::min (s, 1.5f);
+            }
+        }
+
+        // 5. STÖK på bussen (inte kicken: den är lagen)
+        if (kross > 0.001f) crushBus (n);
+        if (skev > 0.001f) skevBus (n);
+        echo.process (ekoIn.data(), busL.data(), busR.data(), n, beatSec * ekoBeats, ekoFb, ekoTone, ekoLevel);
+
+        // 6. pump, mättning
         for (int i = 0; i < n; ++i)
         {
             const float duck = 1.0f - pump * 0.85f * pumpShape[(size_t) i];
@@ -137,6 +264,21 @@ private:
     std::array<std::unique_ptr<IEngine>, kLanes> engines;
     std::array<std::unique_ptr<SampleEngine>, kLanes> samplers;
     std::array<std::atomic<bool>, kLanes> useSample;
+    std::array<std::vector<float>, kLanes> laneL, laneR;
+    std::vector<float> kickL, kickR, busL, busR, ekoIn;
+    std::vector<float> pumpShape;
+    std::array<Svf, kLanes> insL, insR;
+    struct Crush { float hl = 0, hr = 0, cnt = 0; };
+    std::array<Crush, kLanes> crushHold {};
+    Crush busCrush {};
+    DubEcho echo;
+    std::vector<float> skevL, skevR;
+    int skevW = 0;
+    float skevPh1 = 0.0f, skevPh2 = 0.0f;
+    double sr = 0.0;
+    int maxBlock = 512;
+    float pumpEnv = 0.0f, pumpCoef = 0.999f, beatSec = 0.476f;
+    bool pumpTrigger = false;
 
     IEngine* active (int l) noexcept
     {
@@ -149,52 +291,93 @@ private:
         engines[(size_t) l]->render (L, R, n);
         samplers[(size_t) l]->render (L, R, n);
     }
-    std::vector<float> kickL, kickR, busL, busR;
-    std::vector<float> pumpShape;
-    double sr = 0.0;
-    int maxBlock = 512;
-    float pumpEnv = 0.0f, pumpCoef = 0.999f;
-    bool pumpTrigger = false;
 
-    void renderSegment (int pos, int len) noexcept
+    static float crushSample (float x, float bits) noexcept
     {
-        // pumpkurvan följer kickens händelser sampelexakt
-        for (int i = 0; i < len; ++i)
+        const float q = std::pow (2.0f, bits);
+        return std::round (x * q) / q;
+    }
+
+    void inserts (int l, int n) noexcept
+    {
+        float* L = laneL[(size_t) l].data();
+        float* R = laneR[(size_t) l].data();
+        const float fsr = (float) sr;
+
+        // FILTER: plus = lågpass som stängs på slaget, minus = högpass som öppnas
+        if (banor->any (BFilter, l))
+            for (int i = 0; i < n; ++i)
+            {
+                const float m = std::clamp (banor->mod (BFilter, l, i), -1.0f, 1.0f);
+                if ((i & 15) == 0)
+                {
+                    if (m >= 0.0f) { insL[(size_t) l].set (expo (19000.0f, 350.0f, m), 1.8f, fsr); insR[(size_t) l].set (expo (19000.0f, 350.0f, m), 1.8f, fsr); }
+                    else { insL[(size_t) l].set (expo (20.0f, 2500.0f, -m), 1.2f, fsr); insR[(size_t) l].set (expo (20.0f, 2500.0f, -m), 1.2f, fsr); }
+                }
+                if (m >= 0.0f) { L[i] = insL[(size_t) l].lp (L[i]); R[i] = insR[(size_t) l].lp (R[i]); }
+                else { L[i] = insL[(size_t) l].hp (L[i]); R[i] = insR[(size_t) l].hp (R[i]); }
+            }
+
+        // KROSS: färre bitar och lägre samplerate på slaget
+        if (banor->any (BKross, l))
         {
-            if (pumpTrigger) { pumpEnv = 1.0f; pumpTrigger = false; }
-            pumpShape[(size_t) (pos + i)] = pumpEnv;
-            pumpEnv *= pumpCoef;
+            auto& c = crushHold[(size_t) l];
+            for (int i = 0; i < n; ++i)
+            {
+                const float m = std::clamp (std::fabs (banor->mod (BKross, l, i)), 0.0f, 1.0f);
+                if (m < 0.01f) continue;
+                const float hold = 1.0f + m * 24.0f;
+                if ((c.cnt += 1.0f) >= hold) { c.cnt = 0.0f; c.hl = L[i]; c.hr = R[i]; }
+                const float bits = 12.0f - 9.0f * m;
+                const float wl = crushSample (c.hl, bits), wr = crushSample (c.hr, bits);
+                L[i] += (wl - L[i]) * std::min (1.0f, m * 2.0f);
+                R[i] += (wr - R[i]) * std::min (1.0f, m * 2.0f);
+            }
         }
 
-        for (int l = 0; l < kLanes; ++l)
-        {
-            const float g = level[(size_t) l];
-            if (external[(size_t) l]) continue; // spelas av en plugg i racket
-            if (g <= 0.0001f) { silentRender (l, len); continue; }
-            float* L = (l == Kick ? kickL.data() : busL.data()) + pos;
-            float* R = (l == Kick ? kickR.data() : busR.data()) + pos;
-            if (g == 1.0f) { renderLane (l, L, R, len); continue; }
-            // nivå ≠ 1: rendera i temp-område (bus-bufferten används inte efter pos+len än)
-            float tmpL[256], tmpR[256];
-            for (int done = 0; done < len; done += 256)
+        // HACKA: volymen hackas ner på slaget
+        if (banor->any (BHacka, l))
+            for (int i = 0; i < n; ++i)
             {
-                const int c = std::min (256, len - done);
-                std::fill_n (tmpL, c, 0.0f); std::fill_n (tmpR, c, 0.0f);
-                renderLane (l, tmpL, tmpR, c);
-                for (int i = 0; i < c; ++i) { L[done + i] += tmpL[i] * g; R[done + i] += tmpR[i] * g; }
+                const float g = 1.0f - std::clamp (std::fabs (banor->mod (BHacka, l, i)), 0.0f, 1.0f);
+                L[i] *= g; R[i] *= g;
             }
+    }
+
+    void crushBus (int n) noexcept
+    {
+        const float hold = 1.0f + kross * kross * 16.0f;
+        const float bits = 14.0f - 10.0f * kross;
+        for (int i = 0; i < n; ++i)
+        {
+            if ((busCrush.cnt += 1.0f) >= hold) { busCrush.cnt = 0.0f; busCrush.hl = busL[(size_t) i]; busCrush.hr = busR[(size_t) i]; }
+            const float mix = std::min (1.0f, kross * 1.6f);
+            busL[(size_t) i] += (crushSample (busCrush.hl, bits) - busL[(size_t) i]) * mix;
+            busR[(size_t) i] += (crushSample (busCrush.hr, bits) - busR[(size_t) i]) * mix;
         }
     }
 
-    void silentRender (int l, int len) noexcept
+    // SKEV: bandvobbel (wow + flutter) på bussen
+    void skevBus (int n) noexcept
     {
-        // motorn måste ticka vidare (delay-svansar, envelopes) även när spåret är nerdraget
-        float tmpL[256], tmpR[256];
-        for (int done = 0; done < len; done += 256)
+        const int len = (int) skevL.size();
+        if (len < 16) return;
+        const float fsr = (float) sr;
+        const float i1 = 0.55f / fsr, i2 = 5.3f / fsr;
+        const float depth = skev * 0.0045f * fsr; // upp till 4.5 ms
+        const float base = depth + 0.0015f * fsr;
+        for (int i = 0; i < n; ++i)
         {
-            const int c = std::min (256, len - done);
-            std::fill_n (tmpL, c, 0.0f); std::fill_n (tmpR, c, 0.0f);
-            renderLane (l, tmpL, tmpR, c);
+            skevPh1 += i1; if (skevPh1 >= 1.0f) skevPh1 -= 1.0f;
+            skevPh2 += i2; if (skevPh2 >= 1.0f) skevPh2 -= 1.0f;
+            skevL[(size_t) skevW] = busL[(size_t) i];
+            skevR[(size_t) skevW] = busR[(size_t) i];
+            const float d = base + depth * (0.8f * std::sin (kTwoPi * skevPh1) + 0.2f * std::sin (kTwoPi * skevPh2));
+            float rp = (float) skevW - d; while (rp < 0.0f) rp += (float) len;
+            const int r0 = (int) rp; const int r1 = (r0 + 1) % len; const float fr = rp - (float) r0;
+            busL[(size_t) i] = skevL[(size_t) r0] + (skevL[(size_t) r1] - skevL[(size_t) r0]) * fr;
+            busR[(size_t) i] = skevR[(size_t) r0] + (skevR[(size_t) r1] - skevR[(size_t) r0]) * fr;
+            if (++skevW >= len) skevW = 0;
         }
     }
 };

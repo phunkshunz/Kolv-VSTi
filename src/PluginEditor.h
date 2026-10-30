@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "Gui.h"
 #include "About.h"
+#include "BanaPanel.h"
 
 class KolvEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -51,7 +52,18 @@ private:
 
     std::array<juce::TextButton, kolv::kLanes> lockBtn;
     std::array<std::unique_ptr<BtnAtt>, kolv::kLanes> lockAtt;
-    std::array<Knob, kolv::kLanes> levelKnob;
+    std::array<Knob, kolv::kLanes> levelKnob, ekoKnob;
+
+    // flikar: 0 DIRIGENT, 1 BANOR, 2 STÖK
+    int tab = 0;
+    std::array<juce::TextButton, 3> tabBtn;
+    std::vector<std::unique_ptr<BanaPanel>> banaPanels;
+    juce::TextButton banorDice;
+    Knob kross, skev, ekoFb, ekoTon, ekoNiv;
+    juce::ComboBox ekoTid;
+    std::unique_ptr<BoxAtt> ekoTidAtt;
+    void showTab (int t);
+    juce::Rectangle<int> stokArea;
 
     // racket
     std::array<juce::TextButton, kolv::kLanes> slotBtn, showBtn;
