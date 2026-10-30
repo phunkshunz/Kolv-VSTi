@@ -22,6 +22,10 @@ private:
     void paintLanes (juce::Graphics&, juce::Rectangle<int>);
     void refreshSlots();
     void slotMenu (int lane);
+    void fxMenu (int lane);
+    void loadPlugin (int lane, bool fx, const juce::File& f);
+    void addPluginItems (juce::PopupMenu& m, bool fx);
+    bool handlePluginItem (int lane, bool fx, int r);
     void macroClicked (int lane, int macro);
     void doLearnMidi();
     void doExport();
@@ -66,7 +70,7 @@ private:
     juce::Rectangle<int> stokArea;
 
     // racket
-    std::array<juce::TextButton, kolv::kLanes> slotBtn, showBtn;
+    std::array<juce::TextButton, kolv::kLanes> slotBtn, showBtn, fxBtn;
     std::array<std::array<juce::TextButton, 4>, kolv::kLanes> macroBtn;
     int lastRackChange = -1;
     int blink = 0;

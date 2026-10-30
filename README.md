@@ -134,6 +134,14 @@ Varje spår har en plats till höger. Klicka på ljudknappen (till exempel **RUN
 - **CPU** visas uppe till höger. Tunga pluggar kostar, så på en äldre Mac räcker det oftast till två eller tre.
 - Kraschar en inladdad plugg tar den med sig KOLV (och Bitwig). Alternativet är MIDI UT med **KANALER: ETT PER SPÅR** och pluggarna på egna spår i Bitwig.
 
+### VST per spår: fler möjligheter
+
+- **Effektplats per spår:** knappen **FX ▾** lägger en effekt efter spårets ljud, till exempel FUKT på basen, KULVERT på perc eller FRÄS på hatten. Fungerar både på BETONG-ljuden och på inladdade pluggar.
+- **MASKINHALLEN** i menyerna: syskonen som finns installerade laddas med ett klick.
+- **Favoriter:** de senaste tolv pluggarna och effekterna du använt.
+- **Automatisk koppling:** när du laddar en plugg kopplar KOLV M1–M4 till rattar med lovande namn (cutoff, resonans, decay, mix ...). Dirigenten och banorna rör pluggen direkt.
+- **Knuffa** (lite) eller **slumpa** (vilt) pluggens rattar, i menyn eller med tärningen på spåret. Volym, mix och bypass lämnas i fred. **Ångra slumpen** finns i menyn.
+
 ### GILLA, ÅNGRA och EXPORT
 
 - **GILLA** fäster det som spelas nu. Från nästa takt kretsar allt kring just detta mönster. Fästena sparas med låten.

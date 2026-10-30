@@ -173,7 +173,12 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
         dc.setColour (laneColour (i));
         dc.onClick = [this, i]
         {
-            if (proc.rack.isLoaded (i)) { setStatus (u8 ("Spåret spelas av en plugg. Välj ett ljud i menyn först.")); return; }
+            if (proc.rack.isLoaded (i))
+            {
+                const int c = proc.rack.randomize (i, false, 0.25f);
+                setStatus (proc.rack.nameOf (i) + u8 (": ") + juce::String (c) + u8 (" rattar knuffade. Ångra finns i menyn."));
+                return;
+            }
             proc.shuffleLaneSound (i);
             setStatus (u8 (kolv::laneName (i)) + ": " + proc.laneSoundName (i));
             refreshSlots();
@@ -185,6 +190,11 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
         vb.setTooltip (u8 ("Öppna pluggens fönster"));
         vb.onClick = [this, i] { proc.rack.openEditor (i); };
         addAndMakeVisible (vb);
+
+        auto& fb = fxBtn[(size_t) i];
+        fb.setTooltip (u8 ("Effektplats: lägg FUKT, KULVERT, FRÄS eller valfri effekt efter spårets ljud"));
+        fb.onClick = [this, i] { fxMenu (i); };
+        addAndMakeVisible (fb);
 
         for (int m = 0; m < 4; ++m)
         {
@@ -275,6 +285,9 @@ void KolvEditor::refreshSlots()
         sb.setColour (juce::TextButton::buttonColourId, loaded ? coldDk.darker (0.5f)
                                                                 : (proc.laneSource (i).isNotEmpty() ? sodiumDk.darker (0.6f) : raised));
         showBtn[(size_t) i].setEnabled (loaded);
+        const bool fxOn = proc.rack.isFxLoaded (i);
+        fxBtn[(size_t) i].setButtonText (fxOn ? proc.rack.fxName (i).toUpperCase().substring (0, 8) : u8 ("FX ▾"));
+        fxBtn[(size_t) i].setColour (juce::TextButton::buttonColourId, fxOn ? coldDk.darker (0.5f) : raised);
         for (int m = 0; m < 4; ++m)
         {
             auto& mb = macroBtn[(size_t) i][(size_t) m];
@@ -310,11 +323,21 @@ void KolvEditor::slotMenu (int lane)
         m.addSubMenu (u8 (cat.name), sub);
     }
     m.addSeparator();
+    addPluginItems (m, false);
     m.addItem (1, u8 ("Ladda VST3/AU..."));
-    if (loaded) m.addItem (2, u8 ("Ta bort pluggen ") + proc.rack.nameOf (lane));
+    if (loaded)
+    {
+        m.addSeparator();
+        m.addItem (20, u8 ("Knuffa pluggens rattar lite"));
+        m.addItem (21, u8 ("Slumpa pluggens rattar vilt"));
+        m.addItem (22, u8 ("Ångra slumpen"), proc.rack.canUndoRandom (lane, false));
+        m.addItem (23, u8 ("Koppla M1–M4 automatiskt"));
+        m.addItem (2, u8 ("Ta bort pluggen ") + proc.rack.nameOf (lane));
+    }
 
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&slotBtn[(size_t) lane]), [this, lane, names] (int r)
     {
+        if (handlePluginItem (lane, false, r)) return;
         auto backToSound = [this, lane] { if (proc.rack.isLoaded (lane)) proc.rack.unload (lane); };
         if (r == 2) { proc.rack.unload (lane); refreshSlots(); return; }
         if (r == 10) { backToSound(); proc.setLaneSource (lane, {}); refreshSlots(); return; }
@@ -342,12 +365,122 @@ void KolvEditor::slotMenu (int lane)
                               [this, lane] (const juce::FileChooser& fc)
         {
             const auto f = fc.getResult();
-            if (f == juce::File()) return;
-            const auto err = proc.rack.loadFile (lane, f);
-            setStatus (err.isEmpty() ? f.getFileNameWithoutExtension() + u8 (" spelar nu ") + u8 (kolv::laneName (lane))
-                                      + u8 (". Tryck M1–M4 och vrid en ratt för att koppla dirigenten.")
-                                     : err);
-            refreshSlots();
+            if (f != juce::File()) loadPlugin (lane, false, f);
+        });
+    });
+}
+
+namespace
+{
+juce::File pluginDir()
+{
+   #if JUCE_MAC
+    return juce::File ("~/Library/Audio/Plug-Ins/VST3");
+   #else
+    return juce::File ("C:\\Program Files\\Common Files\\VST3");
+   #endif
+}
+juce::String pluginPattern()
+{
+   #if JUCE_MAC
+    return "*.vst3;*.component";
+   #else
+    return "*.vst3";
+   #endif
+}
+} // namespace
+
+void KolvEditor::loadPlugin (int lane, bool fx, const juce::File& f)
+{
+    const auto err = fx ? proc.rack.loadFxFile (lane, f) : proc.rack.loadFile (lane, f);
+    if (err.isNotEmpty()) { setStatus (err); refreshSlots(); return; }
+    if (fx) setStatus (f.getFileNameWithoutExtension() + u8 (" ligger nu efter ") + u8 (kolv::laneName (lane)) + u8 (". FX-menyn: VISA, knuffa eller slumpa rattarna."));
+    else
+    {
+        const int linked = proc.rack.autoLink (lane);
+        setStatus (f.getFileNameWithoutExtension() + u8 (" spelar nu ") + u8 (kolv::laneName (lane))
+                   + (linked > 0 ? u8 (". ") + juce::String (linked) + u8 (" rattar kopplade till M1–M4 automatiskt: dirigenten och banorna rör dem.")
+                                 : u8 (". Tryck M1–M4 och vrid en ratt för att koppla dirigenten.")));
+    }
+    refreshSlots();
+}
+
+// Favoriter (de senast använda) och MASKINHALLENS syskon, för snabb laddning
+void KolvEditor::addPluginItems (juce::PopupMenu& m, bool fx)
+{
+    juce::PopupMenu fav, sib;
+    const auto favs = HostRack::Favorites::load (fx);
+    for (int i = 0; i < favs.size(); ++i) fav.addItem (3000 + i, favs[i]->name);
+    const auto sibs = HostRack::findSiblings (fx);
+    for (int i = 0; i < sibs.size(); ++i) sib.addItem (4000 + i, sibs[i].getFileNameWithoutExtension());
+    m.addSubMenu (u8 ("Favoriter"), fav, favs.size() > 0);
+    m.addSubMenu (u8 ("MASKINHALLEN"), sib, sibs.size() > 0);
+}
+
+bool KolvEditor::handlePluginItem (int lane, bool fx, int r)
+{
+    if (r >= 3000 && r < 3100)
+    {
+        const auto favs = HostRack::Favorites::load (fx);
+        if (r - 3000 >= favs.size()) return true;
+        const auto err = proc.rack.loadDescription (lane, *favs[r - 3000], {}, fx);
+        if (err.isEmpty() && ! fx) proc.rack.autoLink (lane);
+        setStatus (err.isEmpty() ? favs[r - 3000]->name + u8 (" laddad.") : err);
+        refreshSlots();
+        return true;
+    }
+    if (r >= 4000 && r < 4100)
+    {
+        const auto sibs = HostRack::findSiblings (fx);
+        if (r - 4000 < sibs.size()) loadPlugin (lane, fx, sibs[r - 4000]);
+        return true;
+    }
+    if (r == 20 || r == 21)
+    {
+        const int c = proc.rack.randomize (lane, fx, r == 20 ? 0.25f : 1.0f);
+        setStatus (juce::String (c) + u8 (" rattar ") + (r == 20 ? u8 ("knuffade") : u8 ("slumpade")) + u8 (". Ångra finns i menyn."));
+        return true;
+    }
+    if (r == 22) { proc.rack.undoRandom (lane, fx); setStatus (u8 ("Slumpen ångrad.")); return true; }
+    if (r == 23)
+    {
+        const int c = proc.rack.autoLink (lane);
+        setStatus (c > 0 ? juce::String (c) + u8 (" rattar kopplade till M1–M4.") : u8 ("Hittade inga lediga rattar med kända namn. Koppla själv med M1–M4."));
+        refreshSlots();
+        return true;
+    }
+    return false;
+}
+
+void KolvEditor::fxMenu (int lane)
+{
+    const bool on = proc.rack.isFxLoaded (lane);
+    juce::PopupMenu m;
+    m.addSectionHeader (u8 ("EFFEKT PÅ ") + u8 (kolv::laneName (lane)) + (on ? u8 ("  ·  ") + proc.rack.fxName (lane) : juce::String()));
+    addPluginItems (m, true);
+    m.addItem (1, u8 ("Ladda effekt (VST3/AU)..."));
+    if (on)
+    {
+        m.addSeparator();
+        m.addItem (5, u8 ("VISA"));
+        m.addItem (20, u8 ("Knuffa rattarna lite"));
+        m.addItem (21, u8 ("Slumpa rattarna vilt"));
+        m.addItem (22, u8 ("Ångra slumpen"), proc.rack.canUndoRandom (lane, true));
+        m.addItem (2, u8 ("Ta bort effekten"));
+    }
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&fxBtn[(size_t) lane]), [this, lane] (int r)
+    {
+        if (handlePluginItem (lane, true, r)) return;
+        if (r == 2) { proc.rack.unloadFx (lane); refreshSlots(); return; }
+        if (r == 5) { proc.rack.openEditor (lane, true); return; }
+        if (r != 1) return;
+        chooser = std::make_unique<juce::FileChooser> (u8 ("Välj effekt för ") + u8 (kolv::laneName (lane)), pluginDir(), pluginPattern());
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::canSelectDirectories,
+                              [this, lane] (const juce::FileChooser& fc)
+        {
+            const auto f = fc.getResult();
+            if (f != juce::File()) loadPlugin (lane, true, f);
         });
     });
 }
@@ -481,10 +614,12 @@ void KolvEditor::resized()
         auto row = lanes.removeFromTop (46);
         laneRows[(size_t) i] = row;
 
-        auto slot = row.removeFromRight (400).reduced (0, 10);
+        auto slot = row.removeFromRight (466).reduced (0, 10);
         slotBtn[(size_t) i].setBounds (slot.removeFromLeft (148));
         slot.removeFromLeft (4);
         soundDice[(size_t) i].setBounds (slot.removeFromLeft (24).withSizeKeepingCentre (22, 22));
+        slot.removeFromLeft (4);
+        fxBtn[(size_t) i].setBounds (slot.removeFromLeft (62));
         slot.removeFromLeft (4);
         showBtn[(size_t) i].setBounds (slot.removeFromLeft (48));
         slot.removeFromLeft (6);

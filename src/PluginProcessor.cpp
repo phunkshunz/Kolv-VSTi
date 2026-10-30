@@ -179,6 +179,8 @@ void KolvProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sr = sampleRate > 0 ? sampleRate : 44100.0;
     engines.prepare (sr, kChunk);
     engines.banor = &banor;
+    engines.fxCtx = &rack;
+    engines.fxHook = [] (void* ctx, int lane, float* L, float* R, int n) { static_cast<HostRack*> (ctx)->processFx (lane, L, R, n); };
     banor.prepare (sr);
     numStutter = 0;
     for (auto& e : lastEv) e.lane = -1;

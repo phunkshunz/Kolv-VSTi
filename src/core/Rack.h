@@ -167,6 +167,9 @@ public:
     float kross = 0.0f, skev = 0.0f;
     float ekoBeats = 0.75f, ekoFb = 0.55f, ekoTone = 0.45f, ekoLevel = 0.7f;
     const Banor* banor = nullptr;  // insatser per spår (filter, kross, hacka, eko-kast)
+    // Effektplats per spår (en plugg i KOLVs rack). Anropas i audio-tråden, på plats.
+    void (*fxHook) (void* ctx, int lane, float* L, float* R, int n) = nullptr;
+    void* fxCtx = nullptr;
 
     // Renderar n sampel (n <= maxBlock) och skriver (inte adderar) till outL/outR.
     void render (const Event* ev, int numEvents, float* outL, float* outR, int n,
@@ -217,6 +220,8 @@ public:
         // 3. BANOR-insatser per spår
         if (banor != nullptr)
             for (int l = 0; l < kLanes; ++l) inserts (l, n);
+        if (fxHook != nullptr)
+            for (int l = 0; l < kLanes; ++l) fxHook (fxCtx, l, laneL[(size_t) l].data(), laneR[(size_t) l].data(), n);
 
         // 4. mixa: kick för sig (pumpar), resten på bussen, sändningar till ekot
         std::fill_n (kickL.data(), n, 0.0f); std::fill_n (kickR.data(), n, 0.0f);
