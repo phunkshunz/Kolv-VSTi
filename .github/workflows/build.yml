@@ -45,11 +45,31 @@ jobs:
           done
           cd dist && ditto -c -k --keepParent KOLV KOLV-macOS.zip
 
+      # Ljudbiblioteket gör den universella filen stor. Två mindre filer, en per processor,
+      # håller sig under Payhips gräns på 100 MB.
+      - name: Dela per processor (Apple Silicon och Intel)
+        run: |
+          cd dist
+          for arch in arm64 x86_64; do
+            if [ $arch = arm64 ]; then name=AppleSilicon; else name=Intel; fi
+            rm -rf "$name" && mkdir "$name" && cp -R KOLV "$name/"
+            for b in KOLV.vst3 KOLV.component KOLV.app; do
+              f="$name/KOLV/$b/Contents/MacOS/KOLV"
+              lipo "$f" -thin $arch -output "$f.thin" && mv "$f.thin" "$f"
+              codesign --force --deep --sign - "$name/KOLV/$b"
+            done
+            (cd "$name" && ditto -c -k --keepParent KOLV ../KOLV-macOS-$name.zip)
+          done
+          ls -la *.zip
+
       - name: Ladda upp
         uses: actions/upload-artifact@v4
         with:
           name: KOLV-macOS
-          path: dist/KOLV-macOS.zip
+          path: |
+            dist/KOLV-macOS.zip
+            dist/KOLV-macOS-AppleSilicon.zip
+            dist/KOLV-macOS-Intel.zip
 
 
   windows:
@@ -101,4 +121,6 @@ jobs:
           body: "Ladda ner KOLV-macOS.zip nedan. Installera enligt README."
           files: |
             dist/KOLV-macOS.zip
+            dist/KOLV-macOS-AppleSilicon.zip
+            dist/KOLV-macOS-Intel.zip
             dist/KOLV-Windows.zip
