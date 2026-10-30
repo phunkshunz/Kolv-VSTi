@@ -4,7 +4,7 @@
 
 VST3 och AU för macOS, VST3 för Windows. Syskon till [BETONG](https://github.com/phunkshunz/Betong-VSTi), [ARMERING](https://github.com/phunkshunz/Armering-VSTi) och FUKT. Ett plugin från **MASKINHALLEN** / Phunkshunz AUDIO. Klicka på loggan för att läsa om båtvarvet Docklands.
 
-> **Version 0.9 — hela klabbet.** EVIGHET (techno i timmar utan upprepning), 16 stilar, LÄR (KOLV analyserar dina MIDI-loopar), racket (ladda BETONG, ARMERING eller valfri VST3/AU per spår och låt dirigenten vrida på deras rattar), GILLA/ÅNGRA och MIDI-export.
+> **Version 1.0 — BETONGS ljud inbyggda.** KOLV låter bra direkt: alla 235 ljud och 44 kit från [BETONG](https://github.com/phunkshunz/Betong-VSTi) ligger i pluginet, och kitet väljs efter stilen. **NY IDÉ** ger en helt ny låt med ett klick, **◀ ▶** bläddrar bland idéerna. Plus allt från 0.9: EVIGHET, 16 stilar, LÄR, racket, GILLA/ÅNGRA och MIDI-export.
 
 ## Ladda ner
 
@@ -38,6 +38,32 @@ BAS       . X . . . . X . . . . X . . . .
 STAB      . . . . . . X . . . . . . . . .
 PERC      X . . . .   (5 steg mot 16 — polyrytm)
 ```
+
+### Snabbstart: NY IDÉ
+
+1. Tryck play i Bitwig.
+2. Tryck **NY IDÉ** tills något fastnar. Varje tryck ger ny seed, stil, kit och grundton.
+3. Gillar du stilen och ljuden men inte mönstret? Tryck **LIKNANDE**.
+4. Ångrar du dig: **◀** går tillbaka till förra idén, **▶** framåt igen. KOLV minns de senaste 64.
+5. Byt ett enskilt ljud med **tärningen** bredvid spåret, eller välj ett eget i menyn.
+
+### LJUD — BETONGS bibliotek
+
+Varje spår spelar ett ljud från BETONGS kit:
+
+| Spår | Ljud från kitet |
+|---|---|
+| KICK | kicken |
+| HAT | stängd hat, öppen hat på accent |
+| CLICK | rim |
+| PERC | perc A, perc B på accent |
+| BAS | basljudet, stämt efter grundtonen |
+| STAB | stabben, stämd efter grundtonen, med dub-delay |
+
+- **KIT: AUTO** väljer ett kit som passar stilen (dub-kit till BASIC CHANNEL, smideskit till FASFÖRSKJUTNING osv.) och byter när stilen vandrar. Välj ett eget kit i listan, eller slumpa med tärningen.
+- **Knappen på spåret** öppnar menyn: *Från kitet*, *KOLVs synt* (de gamla syntmotorerna), alla ljud sorterade i kategorier, eller *Ladda VST3/AU...*.
+- **Tärningen** bredvid spåret ger ett nytt ljud av samma sort.
+- Dirigentens rattar styr ljuden som vanligt: M1 öppenhet (hur länge ljudet ringer, följer energin), M2 klang, M3 tonhöjd på trummor, M4 drive.
 
 ### STIL — rytmgrammatiken
 
@@ -82,7 +108,7 @@ Tryck **LÄR MIDI...** och välj en eller flera MIDI-filer (egna beats, köpta M
 
 ### RACKET — ladda dina pluggar
 
-Varje spår har en plats till höger. Klicka **INBYGGD ▾ → Ladda VST3/AU...** och välj till exempel BETONG för trummorna, ARMERING för basen och VALV för stabben. KOLV spelar då pluggen i stället för den inbyggda motorn. Sidechain-pumpen och nivåerna gäller som vanligt.
+Varje spår har en plats till höger. Klicka på ljudknappen (till exempel **RUND MINIMAL ▾**) → **Ladda VST3/AU...** och välj till exempel BETONG för trummorna, ARMERING för basen och VALV för stabben. KOLV spelar då pluggen i stället för ljudet. Välj ett ljud i samma meny för att gå tillbaka. Sidechain-pumpen och nivåerna gäller som vanligt.
 
 - **VISA** öppnar pluggens fönster.
 - **M1–M4**: klicka, vrid sedan en ratt i pluggen. Dirigenten tar över den ratten. M1 följer låtens energi (öppnar i SPÄNNING, stänger i DROPP), M2–M4 vandrar långsamt med primtalscykler. Så byggs basen om lagom över tid.
@@ -145,7 +171,10 @@ Makro 0 är alltid "öppenhet" och följer låtens energi. Makro 1–3 är motor
 | `src/HostRack.h` | Racket: VST3/AU-värd, makrokopplingar. |
 | `src/core/Conductor.h` | Dirigenten: genom, mutationer med gravitation, låtbåge, energi. Ren C++. |
 | `src/core/Sequencer.h` | Host-PPQ till sampelexakta händelser. |
-| `src/core/Engines.h` | Kick, hat, click, perc, bas, dub-stab med ping-pong-delay. |
+| `src/core/Engines.h` | Syntmotorerna: kick, hat, click, perc, bas, dub-stab med ping-pong-delay. |
+| `src/core/SampleEngine.h` | Spelar BETONG-ljud på ett spår, stämmer bas och stab efter tonarten. |
+| `src/core/Kits.h` | De 44 kiten och vilka kit som hör till vilken stil. |
+| `src/SampleLib.cpp` | Ljudbiblioteket: avkodar FLAC-filerna i `assets/library`. |
 | `src/core/Rack.h` | Motorerna, sidechain-pump och master. |
 | `tests/render_demo.cpp` | Testar synk, hopp och ljud, och renderar en demo-WAV utan JUCE. |
 

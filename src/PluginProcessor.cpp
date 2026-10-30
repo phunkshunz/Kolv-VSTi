@@ -83,6 +83,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "evighet", 1 }, "EVIGHET", true));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "stilVandring", 1 }, "STILVANDRING", true));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "tonVandring", 1 }, "TONVANDRING", true));
+    {
+        StringArray kits { String::fromUTF8 ("AUTO (följer stilen)") };
+        for (int i = 0; i < kNumKits; ++i) kits.add (String::fromUTF8 (kKits[i].name));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "kit", 1 }, "KIT", kits, 0));
+    }
 
     for (int i = 0; i < kLanes; ++i)
     {
@@ -107,10 +112,13 @@ KolvProcessor::KolvProcessor()
         pLevel[(size_t) i] = apvts.getRawParameterValue (laneId ("lvl", i));
         pLock[(size_t) i] = apvts.getRawParameterValue (laneId ("las", i));
     }
+    pKit = get ("kit");
     for (auto& ls : learned) ls.bind();
+    refreshSounds();
+    startTimerHz (10);
 }
 
-KolvProcessor::~KolvProcessor() = default;
+KolvProcessor::~KolvProcessor() { stopTimer(); }
 
 bool KolvProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
@@ -175,9 +183,15 @@ void KolvProcessor::readSettings()
 // GILLA / ÅNGRA körs i audio-tråden så att fästet blir exakt det som spelas nu
 void KolvProcessor::handlePinRequests()
 {
-    if (! gillaRequest.load() && ! angraRequest.load()) return;
+    if (! gillaRequest.load() && ! angraRequest.load() && ! clearPinsRequest.load()) return;
     const juce::SpinLock::ScopedTryLockType tl (pinsLock);
     if (! tl.isLocked()) return; // exporten läser just nu; försök nästa block
+
+    if (clearPinsRequest.exchange (false) && numPins > 0)
+    {
+        numPins = 0;
+        ++pinsVersion;
+    }
 
     if (gillaRequest.exchange (false) && numPins < kMaxPins)
     {
@@ -365,6 +379,7 @@ void KolvProcessor::publishLiveView (long globalStep)
     live.phase.store ((int) st.phase, std::memory_order_relaxed);
     live.energy.store (st.energy, std::memory_order_relaxed);
     live.style.store (st.style, std::memory_order_relaxed);
+    live.styleSeed.store ((int) seq.settings.seed * 64 + seq.settings.style + 1, std::memory_order_relaxed);
     live.nextStyle.store (st.nextStyle, std::memory_order_relaxed);
     live.arcStart.store (st.arcStart, std::memory_order_relaxed);
     live.arc.store (st.arc, std::memory_order_relaxed);
@@ -520,10 +535,15 @@ juce::String KolvProcessor::exportMidi (const juce::File& file, int bars)
 void KolvProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
-    for (auto id : { "RACK", "LARD", "PINS" })
+    for (auto id : { "RACK", "LARD", "PINS", "LJUD" })
         if (auto c = state.getChildWithName (id); c.isValid()) state.removeChild (c, nullptr);
 
     state.appendChild (rack.save(), nullptr);
+    {
+        juce::ValueTree t ("LJUD");
+        for (int l = 0; l < kLanes; ++l) t.setProperty ("l" + juce::String (l), source[(size_t) l], nullptr);
+        state.appendChild (t, nullptr);
+    }
 
     const int li = learnedIdx.load();
     if (li >= 0)
@@ -575,7 +595,8 @@ void KolvProcessor::setStateInformation (const void* data, int sizeInBytes)
     const auto rackTree = tree.getChildWithName ("RACK").createCopy();
     const auto lard = tree.getChildWithName ("LARD").createCopy();
     const auto pinTree = tree.getChildWithName ("PINS").createCopy();
-    for (auto id : { "RACK", "LARD", "PINS" })
+    const auto ljud = tree.getChildWithName ("LJUD").createCopy();
+    for (auto id : { "RACK", "LARD", "PINS", "LJUD" })
         if (auto c = tree.getChildWithName (id); c.isValid()) tree.removeChild (c, nullptr);
     apvts.replaceState (tree);
 
@@ -635,9 +656,227 @@ void KolvProcessor::setStateInformation (const void* data, int sizeInBytes)
         ++pinsVersion;
     }
 
-    // Pluggar laddas på message-tråden
+    for (int l = 0; l < kLanes; ++l)
+        source[(size_t) l] = ljud.isValid() ? ljud.getProperty ("l" + juce::String (l)).toString() : juce::String();
+
+    // Pluggar och ljud laddas på message-tråden
     std::weak_ptr<int> token = alive;
-    juce::MessageManager::callAsync ([this, token, rackTree] { if (! token.expired()) rack.restore (rackTree); });
+    juce::MessageManager::callAsync ([this, token, rackTree]
+    {
+        if (token.expired()) return;
+        rack.restore (rackTree);
+        kitNow = -1;
+        refreshSounds();
+    });
+}
+
+// ======================= LJUD =======================
+namespace
+{
+const char* kitSampleFor (const Kit& k, int lane) noexcept
+{
+    switch (lane)
+    {
+        case Kick:  return k.kick;
+        case Hat:   return k.hat;
+        case Click: return k.click;
+        case Perc:  return k.perc;
+        case Bass:  return k.bass;
+        case Stab:  return k.stab;
+        default:    return nullptr;
+    }
+}
+
+// Vilka kategorier ett spår slumpar bland (prefix i filnamnen)
+juce::StringArray shufflePool (int lane)
+{
+    auto& lib = SampleLibrary::get();
+    juce::StringArray out;
+    auto add = [&] (const char* pre) { out.addArray (lib.namesIn (pre)); };
+    switch (lane)
+    {
+        case Kick:  add ("K"); break;
+        case Hat:   for (auto& n : lib.namesIn ("H")) if (! n.containsIgnoreCase ("Open") && ! n.containsIgnoreCase ("Ride")) out.add (n); break;
+        case Click: add ("C"); for (auto& n : lib.namesIn ("P")) if (n.containsIgnoreCase ("Rim") || n.containsIgnoreCase ("Clave") || n.containsIgnoreCase ("Wood")) out.add (n); break;
+        case Perc:  add ("P"); add ("F"); break;
+        case Bass:  add ("B"); break;
+        case Stab:  add ("S"); break;
+        default: break;
+    }
+    return out;
+}
+} // namespace
+
+int KolvProcessor::wantedKit()
+{
+    const int k = juce::jlimit (0, kNumKits, (int) pKit->load());
+    if (k > 0) return k - 1;
+    const auto set = buildSettings();
+    // Under uppspelning kan stilen ha vandrat: använd den som spelar, men bara om den räknats fram
+    // med samma seed och stil som nu (annars har en ny idé just valts och audio-tråden ligger efter)
+    const int key = (int) set.seed * 64 + set.style + 1;
+    int style = live.playing.load() && live.styleSeed.load() == key ? live.style.load() : set.resolvedStyle();
+    if (style >= kNumStyles) return kitIndexOf ("Betong Grund");
+    const unsigned seed = (unsigned) juce::jlimit (1, 9999, (int) pSeed->load());
+    return autoKitFor (style, seed);
+}
+
+juce::String KolvProcessor::currentKitName() const
+{
+    return kitNow >= 0 && kitNow < kNumKits ? juce::String::fromUTF8 (kKits[kitNow].name) : juce::String();
+}
+
+void KolvProcessor::refreshSounds()
+{
+    auto& lib = SampleLibrary::get();
+    kitNow = juce::jlimit (0, kNumKits - 1, wantedKit());
+    const auto& kit = kKits[kitNow];
+    for (int l = 0; l < kLanes; ++l)
+    {
+        const auto& src = source[(size_t) l];
+        if (src == "synt") { engines.setSample (l, nullptr); applied[l] = {}; continue; }
+        juce::String name = src.isNotEmpty() ? src : juce::String::fromUTF8 (kitSampleFor (kit, l));
+        const SampleData* a = lib.load (name);
+        if (a == nullptr) // okänt namn (t.ex. från en äldre version): ta kitets ljud
+        {
+            name = juce::String::fromUTF8 (kitSampleFor (kit, l));
+            a = lib.load (name);
+        }
+        const SampleData* alt = nullptr;
+        if (l == Hat)  alt = lib.load (juce::String::fromUTF8 (kit.hatOpen));
+        if (l == Perc) alt = src.isEmpty() ? lib.load (juce::String::fromUTF8 (kit.percAlt)) : nullptr;
+        engines.setSample (l, a, alt);
+        applied[l] = a != nullptr ? name : juce::String();
+    }
+}
+
+void KolvProcessor::timerCallback()
+{
+    if (wantedKit() != kitNow) refreshSounds();
+}
+
+void KolvProcessor::setLaneSource (int lane, const juce::String& src)
+{
+    if (lane < 0 || lane >= kLanes) return;
+    source[(size_t) lane] = src;
+    refreshSounds();
+}
+
+juce::String KolvProcessor::laneSoundName (int lane) const
+{
+    if (lane < 0 || lane >= kLanes) return {};
+    if (applied[lane].isEmpty()) return "SYNT";
+    return SampleLibrary::displayName (applied[lane]);
+}
+
+void KolvProcessor::shuffleLaneSound (int lane)
+{
+    auto pool = shufflePool (lane);
+    pool.removeString (applied[lane]);
+    if (pool.isEmpty()) return;
+    setLaneSource (lane, pool[juce::Random::getSystemRandom().nextInt (pool.size())]);
+}
+
+// ======================= IDÉER =======================
+void KolvProcessor::setParam (const char* id, float plain)
+{
+    if (auto* p = apvts.getParameter (id))
+    {
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->convertTo0to1 (plain));
+        p->endChangeGesture();
+    }
+}
+
+KolvProcessor::Idea KolvProcessor::captureIdea() const
+{
+    Idea i;
+    i.seed = (int) pSeed->load();
+    i.stil = (int) pStil->load();
+    i.kit = (int) pKit->load();
+    i.rot = (int) pRot->load();
+    i.svang = pSvang->load();
+    i.src = source;
+    return i;
+}
+
+void KolvProcessor::applyIdea (const Idea& i)
+{
+    setParam ("seed", (float) i.seed);
+    setParam ("stil", (float) i.stil);
+    setParam ("kit", (float) i.kit);
+    setParam ("rot", (float) i.rot);
+    setParam ("svang", i.svang);
+    source = i.src;
+    heldRoot = -1;
+    clearPinsRequest = true; // fästen hör till den gamla idén
+    refreshSounds();
+}
+
+void KolvProcessor::pushIdea (const Idea& i)
+{
+    if (ideaPos >= 0 && ideaPos + 1 < (int) ideas.size())
+        ideas.erase (ideas.begin() + ideaPos + 1, ideas.end());
+    ideas.push_back (i);
+    if (ideas.size() > 64) ideas.erase (ideas.begin());
+    ideaPos = (int) ideas.size() - 1;
+}
+
+juce::String KolvProcessor::describeIdea() const
+{
+    static const char* notes[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    auto s = const_cast<KolvProcessor*> (this)->buildSettings();
+    const int st = s.resolvedStyle();
+    const juce::String style = st >= kNumStyles ? learnedName() : juce::String::fromUTF8 (styleAt (st).name);
+    return juce::String::fromUTF8 ("IDÉ ") + juce::String (ideaPos + 1) + "/" + juce::String ((int) ideas.size())
+         + juce::String::fromUTF8 ("  ·  ") + style + juce::String::fromUTF8 ("  ·  kit ") + currentKitName()
+         + juce::String::fromUTF8 ("  ·  ") + notes[juce::jlimit (0, 11, (int) pRot->load())] + "m";
+}
+
+juce::String KolvProcessor::newIdea()
+{
+    auto& rnd = juce::Random::getSystemRandom();
+    if (ideas.empty()) pushIdea (captureIdea());
+    else ideas[(size_t) ideaPos] = captureIdea(); // spara dina ändringar i den nuvarande
+
+    Idea i = captureIdea();
+    i.seed = 1 + rnd.nextInt (9999);
+    i.stil = 0;  // AUTO: seeden väljer stil
+    i.kit = 0;   // AUTO: kitet följer stilen
+    static const int roots[] = { 9, 7, 5, 2, 0, 4, 10, 3, 6, 11, 8, 1 }; // vanligast först
+    i.rot = roots[rnd.nextInt (rnd.nextFloat() < 0.75f ? 6 : 12)];
+    i.svang = juce::jlimit (0.0f, 0.4f, 0.05f + rnd.nextFloat() * 0.25f);
+    for (auto& x : i.src) x = {};
+    applyIdea (i);
+    pushIdea (i);
+    return describeIdea();
+}
+
+juce::String KolvProcessor::similarIdea()
+{
+    if (ideas.empty()) pushIdea (captureIdea());
+    else ideas[(size_t) ideaPos] = captureIdea();
+
+    Idea i = captureIdea();
+    // Lås stilen och kitet som spelar nu, så att bara mönstret byts
+    const int st = buildSettings().resolvedStyle();
+    if (i.stil == 0 && st < kNumStyles) i.stil = st + 1;
+    if (i.kit == 0 && kitNow >= 0) i.kit = kitNow + 1;
+    i.seed = 1 + juce::Random::getSystemRandom().nextInt (9999);
+    applyIdea (i);
+    pushIdea (i);
+    return describeIdea();
+}
+
+juce::String KolvProcessor::stepIdea (int dir)
+{
+    if (ideas.empty()) return juce::String::fromUTF8 ("Inga idéer än. Tryck NY IDÉ.");
+    ideas[(size_t) ideaPos] = captureIdea();
+    const int next = juce::jlimit (0, (int) ideas.size() - 1, ideaPos + dir);
+    if (next == ideaPos) return describeIdea();
+    ideaPos = next;
+    applyIdea (ideas[(size_t) ideaPos]);
+    return describeIdea();
 }
 
 juce::AudioProcessorEditor* KolvProcessor::createEditor() { return new KolvEditor (*this); }

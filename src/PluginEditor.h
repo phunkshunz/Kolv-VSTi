@@ -35,8 +35,14 @@ private:
 
     Knob seed, kaos, energi, svang, pump, volym, tempo;
     DiceButton dice { juce::String::fromUTF8 ("Ny låt: slumpa seed") };
-    juce::ComboBox stil, fras, langd, rot, kanaler;
-    std::unique_ptr<BoxAtt> stilAtt, frasAtt, langdAtt, rotAtt, kanalerAtt;
+    juce::ComboBox stil, fras, langd, rot, kanaler, kit;
+    std::unique_ptr<BoxAtt> stilAtt, frasAtt, langdAtt, rotAtt, kanalerAtt, kitAtt;
+    DiceButton kitDice { juce::String::fromUTF8 ("Slumpa ett annat kit") };
+
+    // idéer
+    juce::TextButton ideaBtn, similarBtn, prevBtn, nextBtn;
+    std::array<DiceButton, kolv::kLanes> soundDice;
+    int lastKit = -2;
     juce::TextButton energiAuto { "AUTO" }, spela { "SPELA" }, midiUt { "MIDI UT" },
                      evighet { "EVIGHET" }, stilVandring { "STILVANDRING" }, tonVandring { "TONVANDRING" };
     std::unique_ptr<BtnAtt> energiAutoAtt, spelaAtt, midiUtAtt, evighetAtt, stilVandringAtt, tonVandringAtt;

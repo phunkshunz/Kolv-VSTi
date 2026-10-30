@@ -4,6 +4,9 @@
 #include "core/Rack.h"
 #include "core/Learner.h"
 #include "HostRack.h"
+#include "SampleLib.h"
+#include "core/Kits.h"
+#include <vector>
 #include <array>
 #include <atomic>
 
@@ -21,6 +24,7 @@ struct KolvLiveView
     std::atomic<bool> playing { false };
     std::atomic<int> root { 43 };
     std::atomic<int> style { 0 };
+    std::atomic<int> styleSeed { -1 };   // seed + stil-parameter som live.style räknades fram med
     std::atomic<int> nextStyle { -1 };
     std::atomic<long> arcStart { 0 };
     std::atomic<int> arc { 0 };
@@ -36,7 +40,7 @@ struct KolvLiveView
     std::atomic<int> arcBars { 1 };
 };
 
-class KolvProcessor : public juce::AudioProcessor
+class KolvProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
     KolvProcessor();
@@ -73,6 +77,29 @@ public:
     void requestGilla() noexcept { gillaRequest = true; }
     void requestAngra() noexcept { angraRequest = true; }
     juce::String exportMidi (const juce::File& file, int bars);       // tom sträng = OK
+
+    // ---- LJUD: BETONGS kit och bibliotek ----
+    // Källa per spår: "" = från kitet, "synt" = KOLVs syntmotor, annars namnet på ett ljud i biblioteket
+    void setLaneSource (int lane, const juce::String& src);
+    juce::String laneSource (int lane) const { return lane >= 0 && lane < kolv::kLanes ? source[(size_t) lane] : juce::String(); }
+    juce::String laneSoundName (int lane) const;   // det som spelas nu, för knappen
+    void shuffleLaneSound (int lane);              // nytt ljud av samma sort
+    int currentKit() const noexcept { return kitNow; }
+    juce::String currentKitName() const;
+    void refreshSounds();                          // läs om kit + källor (message-tråden)
+
+    // ---- IDÉER ----
+    struct Idea
+    {
+        int seed = 126, stil = 0, kit = 0, rot = 7;
+        float svang = 0.15f;
+        std::array<juce::String, kolv::kLanes> src;
+    };
+    juce::String newIdea();        // ny seed, stil AUTO, nytt kit och grundton
+    juce::String similarIdea();    // ny seed, samma stil och kit
+    juce::String stepIdea (int dir);
+    int ideaPosition() const noexcept { return ideaPos; }
+    int ideaCount() const noexcept { return (int) ideas.size(); }
 
     juce::AudioProcessorValueTreeState apvts;
     KolvLiveView live;
@@ -122,9 +149,25 @@ private:
     std::atomic<float>* pLangd {}; std::atomic<float>* pEnergiAuto {}; std::atomic<float>* pEnergi {};
     std::atomic<float>* pSvang {}; std::atomic<float>* pPump {}; std::atomic<float>* pRot {};
     std::atomic<float>* pVolym {}; std::atomic<float>* pTempo {}; std::atomic<float>* pSpela {};
+    std::atomic<float>* pKit {};
     std::atomic<float>* pMidiUt {}; std::atomic<float>* pKanaler {};
     std::atomic<float>* pEvighet {}; std::atomic<float>* pStilVandring {}; std::atomic<float>* pTonVandring {};
     std::array<std::atomic<float>*, kolv::kLanes> pLevel {}, pLock {};
+
+    // ljud
+    std::array<juce::String, kolv::kLanes> source;
+    int kitNow = -1, kitStyleSeen = -2;
+    juce::String applied[kolv::kLanes];
+    std::atomic<bool> clearPinsRequest { false };
+    std::vector<Idea> ideas;
+    int ideaPos = -1;
+    void timerCallback() override;
+    int wantedKit();
+    Idea captureIdea() const;
+    void applyIdea (const Idea& idea);
+    juce::String describeIdea() const;
+    void pushIdea (const Idea& idea);
+    void setParam (const char* id, float plainValue);
 
     kolv::Settings buildSettings();
     void readSettings();

@@ -73,12 +73,43 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
     setupBox (langd, s, "langd");     langdAtt   = std::make_unique<BoxAtt> (s, "langd", langd);
     setupBox (rot, s, "rot");         rotAtt     = std::make_unique<BoxAtt> (s, "rot", rot);
     setupBox (kanaler, s, "kanaler"); kanalerAtt = std::make_unique<BoxAtt> (s, "kanaler", kanaler);
+    setupBox (kit, s, "kit");         kitAtt     = std::make_unique<BoxAtt> (s, "kit", kit);
+    kit.setTooltip (u8 ("Ljuden från BETONG. AUTO väljer ett kit som passar stilen och byter när stilen vandrar."));
+    kitDice.onClick = [this]
+    {
+        const int k = 1 + juce::Random::getSystemRandom().nextInt (kolv::kNumKits);
+        if (auto* prm = proc.apvts.getParameter ("kit"))
+        {
+            prm->beginChangeGesture();
+            prm->setValueNotifyingHost (prm->convertTo0to1 ((float) k));
+            prm->endChangeGesture();
+        }
+        proc.refreshSounds();
+        setStatus (u8 ("Kit: ") + proc.currentKitName());
+        refreshSlots();
+    };
+    addAndMakeVisible (kitDice);
+
+    ideaBtn.setButtonText (u8 ("NY IDÉ"));
+    ideaBtn.setTooltip (u8 ("En helt ny idé: ny låt, stil, kit och grundton. Den förra sparas, gå tillbaka med pilen."));
+    ideaBtn.setColour (juce::TextButton::buttonColourId, sodiumDk);
+    ideaBtn.onClick = [this] { setStatus (proc.newIdea()); refreshSlots(); };
+    similarBtn.setButtonText ("LIKNANDE");
+    similarBtn.setTooltip (u8 ("Samma stil och kit, nytt mönster."));
+    similarBtn.onClick = [this] { setStatus (proc.similarIdea()); refreshSlots(); };
+    prevBtn.setButtonText (u8 ("◀"));
+    prevBtn.setTooltip (u8 ("Förra idén"));
+    prevBtn.onClick = [this] { setStatus (proc.stepIdea (-1)); refreshSlots(); };
+    nextBtn.setButtonText (u8 ("▶"));
+    nextBtn.setTooltip (u8 ("Nästa idé"));
+    nextBtn.onClick = [this] { setStatus (proc.stepIdea (1)); refreshSlots(); };
+    for (auto* b : { &ideaBtn, &similarBtn, &prevBtn, &nextBtn }) addAndMakeVisible (*b);
     stil.setTooltip (u8 ("Rytmgrammatiken dirigenten följer. AUTO: seeden väljer, och med STILVANDRING glider den vidare mellan bågarna."));
     fras.setTooltip (u8 ("Takter mellan mutationerna."));
     langd.setTooltip (u8 ("Takter per låtbåge."));
     rot.setTooltip (u8 ("Grundton. Eller spela en tangent in i KOLV."));
     kanaler.setTooltip (u8 ("MIDI UT: GM-kanaler eller ett spår per kanal (KICK 1 ... STAB 6)."));
-    for (auto* b : { &stil, &fras, &langd, &rot, &kanaler }) addAndMakeVisible (*b);
+    for (auto* b : { &stil, &fras, &langd, &rot, &kanaler, &kit }) addAndMakeVisible (*b);
 
     for (auto* b : { &energiAuto, &spela, &midiUt, &evighet, &stilVandring, &tonVandring })
     {
@@ -129,9 +160,21 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
         addAndMakeVisible (k);
 
         auto& sb = slotBtn[(size_t) i];
-        sb.setTooltip (u8 ("Välj ljud: inbyggd motor eller valfri VST3/AU (BETONG, ARMERING, VALV ...)"));
+        sb.setTooltip (u8 ("Välj ljud: från kitet, ett eget ur biblioteket, KOLVs synt eller valfri VST3/AU"));
         sb.onClick = [this, i] { slotMenu (i); };
         addAndMakeVisible (sb);
+
+        auto& dc = soundDice[(size_t) i];
+        dc.setTooltip (u8 ("Nytt ljud av samma sort på ") + u8 (kolv::laneName (i)));
+        dc.setColour (laneColour (i));
+        dc.onClick = [this, i]
+        {
+            if (proc.rack.isLoaded (i)) { setStatus (u8 ("Spåret spelas av en plugg. Välj ett ljud i menyn först.")); return; }
+            proc.shuffleLaneSound (i);
+            setStatus (u8 (kolv::laneName (i)) + ": " + proc.laneSoundName (i));
+            refreshSlots();
+        };
+        addAndMakeVisible (dc);
 
         auto& vb = showBtn[(size_t) i];
         vb.setButtonText ("VISA");
@@ -149,7 +192,7 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
     }
 
     addChildComponent (about);
-    setSize (1180, 740);
+    setSize (1260, 780);
     refreshSlots();
     startTimerHz (30);
 }
@@ -174,8 +217,9 @@ void KolvEditor::refreshSlots()
     {
         const bool loaded = proc.rack.isLoaded (i);
         auto& sb = slotBtn[(size_t) i];
-        sb.setButtonText (loaded ? proc.rack.nameOf (i).toUpperCase() : u8 ("INBYGGD ▾"));
-        sb.setColour (juce::TextButton::buttonColourId, loaded ? coldDk.darker (0.5f) : raised);
+        sb.setButtonText ((loaded ? proc.rack.nameOf (i) : proc.laneSoundName (i)).toUpperCase() + u8 (" ▾"));
+        sb.setColour (juce::TextButton::buttonColourId, loaded ? coldDk.darker (0.5f)
+                                                                : (proc.laneSource (i).isNotEmpty() ? sodiumDk.darker (0.6f) : raised));
         showBtn[(size_t) i].setEnabled (loaded);
         for (int m = 0; m < 4; ++m)
         {
@@ -192,13 +236,44 @@ void KolvEditor::refreshSlots()
 
 void KolvEditor::slotMenu (int lane)
 {
+    auto& lib = kolv::SampleLibrary::get();
+    const bool loaded = proc.rack.isLoaded (lane);
+    const auto src = proc.laneSource (lane);
+    const auto names = lib.names();
+
     juce::PopupMenu m;
-    m.addSectionHeader (u8 (kolv::laneName (lane)));
-    m.addItem (1, u8 ("Ladda VST3/AU..."));
-    m.addItem (2, u8 ("Inbyggd motor"), proc.rack.isLoaded (lane), ! proc.rack.isLoaded (lane));
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&slotBtn[(size_t) lane]), [this, lane] (int r)
+    m.addSectionHeader (u8 (kolv::laneName (lane)) + u8 ("  ·  kit ") + proc.currentKitName());
+    m.addItem (10, u8 ("Från kitet"), true, ! loaded && src.isEmpty());
+    m.addItem (11, u8 ("KOLVs synt"), true, ! loaded && src == "synt");
+    m.addItem (12, u8 ("Slumpa ett nytt ljud av samma sort"));
+    m.addSeparator();
+    for (const auto& cat : kolv::kSampleCategories)
     {
+        juce::PopupMenu sub;
+        for (int i = 0; i < names.size(); ++i)
+            if (kolv::SampleLibrary::categoryOf (names[i]) == cat.prefix)
+                sub.addItem (1000 + i, kolv::SampleLibrary::displayName (names[i]), true, ! loaded && src == names[i]);
+        m.addSubMenu (u8 (cat.name), sub);
+    }
+    m.addSeparator();
+    m.addItem (1, u8 ("Ladda VST3/AU..."));
+    if (loaded) m.addItem (2, u8 ("Ta bort pluggen ") + proc.rack.nameOf (lane));
+
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&slotBtn[(size_t) lane]), [this, lane, names] (int r)
+    {
+        auto backToSound = [this, lane] { if (proc.rack.isLoaded (lane)) proc.rack.unload (lane); };
         if (r == 2) { proc.rack.unload (lane); refreshSlots(); return; }
+        if (r == 10) { backToSound(); proc.setLaneSource (lane, {}); refreshSlots(); return; }
+        if (r == 11) { backToSound(); proc.setLaneSource (lane, "synt"); refreshSlots(); return; }
+        if (r == 12) { backToSound(); proc.shuffleLaneSound (lane); setStatus (u8 (kolv::laneName (lane)) + ": " + proc.laneSoundName (lane)); refreshSlots(); return; }
+        if (r >= 1000 && r - 1000 < names.size())
+        {
+            backToSound();
+            proc.setLaneSource (lane, names[r - 1000]);
+            setStatus (u8 (kolv::laneName (lane)) + ": " + proc.laneSoundName (lane));
+            refreshSlots();
+            return;
+        }
         if (r != 1) return;
        #if JUCE_MAC
         auto dir = juce::File ("~/Library/Audio/Plug-Ins/VST3");
@@ -296,6 +371,10 @@ void KolvEditor::timerCallback()
     bool anyLearning = false;
     for (int l = 0; l < kolv::kLanes; ++l) anyLearning |= proc.rack.learning (l) >= 0;
     const int rc = proc.rack.changeCounter.load();
+    const int kn = proc.currentKit();
+    if (kn != lastKit) { lastKit = kn; refreshSlots(); }
+    prevBtn.setEnabled (proc.ideaPosition() > 0);
+    nextBtn.setEnabled (proc.ideaPosition() + 1 < proc.ideaCount());
     if (rc != lastRackChange || anyLearning || blink % 30 == 0)
     {
         if (rc != lastRackChange && lastRackChange >= 0) setStatus (u8 ("Kopplad! Dirigenten styr nu den ratten."));
@@ -324,6 +403,16 @@ void KolvEditor::resized()
     auto r = getLocalBounds().reduced (14);
     headerArea = r.removeFromTop (64);
     logoArea = headerArea.withWidth (120);
+    {
+        auto ideas = headerArea.withTrimmedLeft (120 + 372).withWidth (296).withSizeKeepingCentre (296, 40);
+        ideaBtn.setBounds (ideas.removeFromLeft (118));
+        ideas.removeFromLeft (6);
+        similarBtn.setBounds (ideas.removeFromLeft (90).reduced (0, 4));
+        ideas.removeFromLeft (6);
+        prevBtn.setBounds (ideas.removeFromLeft (34).reduced (0, 4));
+        ideas.removeFromLeft (4);
+        nextBtn.setBounds (ideas.removeFromLeft (34).reduced (0, 4));
+    }
     r.removeFromTop (8);
     arcArea = r.removeFromTop (58);
     r.removeFromTop (10);
@@ -337,9 +426,11 @@ void KolvEditor::resized()
         auto row = lanes.removeFromTop (50);
         laneRows[(size_t) i] = row;
 
-        auto slot = row.removeFromRight (372).reduced (0, 12);
-        slotBtn[(size_t) i].setBounds (slot.removeFromLeft (140));
-        slot.removeFromLeft (6);
+        auto slot = row.removeFromRight (400).reduced (0, 12);
+        slotBtn[(size_t) i].setBounds (slot.removeFromLeft (148));
+        slot.removeFromLeft (4);
+        soundDice[(size_t) i].setBounds (slot.removeFromLeft (24).withSizeKeepingCentre (22, 22));
+        slot.removeFromLeft (4);
         showBtn[(size_t) i].setBounds (slot.removeFromLeft (48));
         slot.removeFromLeft (6);
         for (int m = 0; m < 4; ++m)
@@ -388,10 +479,15 @@ void KolvEditor::resized()
 
     c.removeFromLeft (16);
     auto boxes = c.removeFromLeft (250);
-    for (auto* b : { &stil, &fras, &langd, &rot, &kanaler })
+    for (auto* b : { &stil, &kit, &fras, &langd, &rot, &kanaler })
     {
         auto line = boxes.removeFromTop (28);
         line.removeFromLeft (64);
+        if (b == &kit)
+        {
+            kitDice.setBounds (line.removeFromRight (24).withSizeKeepingCentre (22, 22));
+            line.removeFromRight (4);
+        }
         b->setBounds (line.reduced (0, 2));
         boxes.removeFromTop (4);
     }
@@ -433,6 +529,7 @@ void KolvEditor::paint (juce::Graphics& g)
         g.drawText (u8 (t), b.getBounds().withX (b.getX() - 64).withWidth (58), juce::Justification::centredRight);
     };
     lbl (stil, "STIL");
+    lbl (kit, "KIT");
     lbl (fras, "FRAS");
     lbl (langd, "LÄNGD");
     lbl (rot, "ROT");
@@ -454,14 +551,20 @@ void KolvEditor::paintHeader (juce::Graphics& g, juce::Rectangle<int> r)
     g.drawText ("KOLV", left.removeFromLeft (120), juce::Justification::centredLeft);
 
     {
-        auto sub = left.removeFromLeft (520);
+        auto sub = left.removeFromLeft (370);
         g.setColour (muted);
         g.setFont (juce::FontOptions (10.5f));
         g.drawText (u8 ("TECHNO-DIRIGENT · MASKINHALLEN"), sub.removeFromTop (22).withTrimmedTop (6), juce::Justification::bottomLeft);
         const int si = proc.live.style.load();
         g.setColour (cold);
         g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-        g.drawText (u8 (styleNameOf (si, proc.learnedName())), sub.removeFromTop (18), juce::Justification::centredLeft);
+        auto styleLine = sub.removeFromTop (18);
+        const juce::String styleName = u8 (styleNameOf (si, proc.learnedName()));
+        g.drawText (styleName, styleLine, juce::Justification::centredLeft);
+        const int sw = juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), styleName);
+        g.setColour (sodium);
+        g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+        g.drawText (u8 ("KIT ") + proc.currentKitName().toUpperCase(), styleLine.withTrimmedLeft (sw + 12), juce::Justification::centredLeft, true);
         if (si < kolv::kNumStyles)
         {
             const auto& st = kolv::styleAt (si);

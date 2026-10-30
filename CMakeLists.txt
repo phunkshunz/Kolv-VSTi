@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(KOLV VERSION 0.9.0)
+project(KOLV VERSION 1.0.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -39,7 +39,12 @@ juce_add_plugin(Kolv
 target_sources(Kolv
     PRIVATE
         src/PluginProcessor.cpp
-        src/PluginEditor.cpp)
+        src/PluginEditor.cpp
+        src/SampleLib.cpp)
+
+# BETONGS ljudbibliotek (235 FLAC-filer) byggs in i pluginet
+file(GLOB KOLV_LIBRARY CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/library/*.flac)
+juce_add_binary_data(KolvData SOURCES ${KOLV_LIBRARY})
 
 target_include_directories(Kolv PRIVATE src)
 
@@ -56,6 +61,7 @@ target_compile_definitions(Kolv
 
 target_link_libraries(Kolv
     PRIVATE
+        KolvData
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC
