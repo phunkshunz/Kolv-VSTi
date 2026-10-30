@@ -64,6 +64,7 @@ Varje spår spelar ett ljud från BETONGS kit:
 - **KIT: AUTO** väljer ett kit som passar stilen (dub-kit till BASIC CHANNEL, smideskit till FASFÖRSKJUTNING osv.) och byter när stilen vandrar. Välj ett eget kit i listan, eller slumpa med tärningen.
 - **Knappen på spåret** öppnar menyn: *Från kitet*, *KOLVs synt* (de gamla syntmotorerna), alla ljud sorterade i kategorier, eller *Ladda VST3/AU...*.
 - **Tärningen** bredvid spåret ger ett nytt ljud av samma sort.
+- **Gamla KOLV-synten** (i ljudmenyn): första KOLVs monofona acid-röst med ladder-filter, accent, 303-slide, ROST och VECK. Tio recept: HYPNOS, MINUS-KYLA, SVENSK LOOP, MÖRKER, ACID, SKEV, KROSS & GRUS, DUB & EKO, HARDGROOVE och KNAS. Bäst på BAS och STAB. Tärningen ger nya varianter av receptet, och M1–M4 vrider filter, resonans, envelope och ROST.
 - Dirigentens rattar styr ljuden som vanligt: M1 öppenhet (hur länge ljudet ringer, följer energin), M2 klang, M3 tonhöjd på trummor, M4 drive.
 
 ### BANOR — från gamla KOLV
@@ -199,6 +200,7 @@ Makro 0 är alltid "öppenhet" och följer låtens energi. Makro 1–3 är motor
 | `src/core/Conductor.h` | Dirigenten: genom, mutationer med gravitation, låtbåge, energi. Ren C++. |
 | `src/core/Sequencer.h` | Host-PPQ till sampelexakta händelser. |
 | `src/core/Engines.h` | Syntmotorerna: kick, hat, click, perc, bas, dub-stab med ping-pong-delay. |
+| `src/core/AcidEngine.h` | Gamla KOLV-synten som motor på ett spår. |
 | `src/core/SampleEngine.h` | Spelar BETONG-ljud på ett spår, stämmer bas och stab efter tonarten. |
 | `src/core/Banor.h` | De åtta euklidiska banorna. |
 | `src/core/Kits.h` | De 44 kiten och vilka kit som hör till vilken stil. |

@@ -316,6 +316,13 @@ void KolvEditor::slotMenu (int lane)
     m.addSectionHeader (u8 (kolv::laneName (lane)) + u8 ("  ·  kit ") + proc.currentKitName());
     m.addItem (10, u8 ("Från kitet"), true, ! loaded && src.isEmpty());
     m.addItem (11, u8 ("KOLVs synt"), true, ! loaded && src == "synt");
+    {
+        juce::PopupMenu old;
+        for (int i = 0; i < kolv::kNumAcidRecipes; ++i)
+            old.addItem (2000 + i, u8 (kolv::acidRecipes()[i].name), true,
+                         ! loaded && src.startsWith ("kolv:" + juce::String (i) + ":"));
+        m.addSubMenu (u8 ("Gamla KOLV-synten"), old);
+    }
     m.addItem (12, u8 ("Slumpa ett nytt ljud av samma sort"));
     m.addSeparator();
     for (const auto& cat : kolv::kSampleCategories)
@@ -346,6 +353,14 @@ void KolvEditor::slotMenu (int lane)
         if (r == 2) { proc.rack.unload (lane); refreshSlots(); return; }
         if (r == 10) { backToSound(); proc.setLaneSource (lane, {}); refreshSlots(); return; }
         if (r == 11) { backToSound(); proc.setLaneSource (lane, "synt"); refreshSlots(); return; }
+        if (r >= 2000 && r < 2000 + kolv::kNumAcidRecipes)
+        {
+            backToSound();
+            proc.setLaneSource (lane, "kolv:" + juce::String (r - 2000) + ":" + juce::String (1 + juce::Random::getSystemRandom().nextInt (999)));
+            setStatus (u8 (kolv::laneName (lane)) + ": " + proc.laneSoundName (lane) + u8 (". Tärningen ger nya varianter."));
+            refreshSlots();
+            return;
+        }
         if (r == 12) { backToSound(); proc.shuffleLaneSound (lane); setStatus (u8 (kolv::laneName (lane)) + ": " + proc.laneSoundName (lane)); refreshSlots(); return; }
         if (r >= 1000 && r - 1000 < names.size())
         {

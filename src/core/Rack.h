@@ -7,6 +7,7 @@
 
 #include "Engines.h"
 #include "SampleEngine.h"
+#include "AcidEngine.h"
 #include "Sequencer.h"
 #include "Banor.h"
 #include <array>
@@ -78,7 +79,8 @@ public:
         const SampleRole roles[kLanes] = { SampleRole::Kick, SampleRole::Hat, SampleRole::Click,
                                            SampleRole::Perc, SampleRole::Bass, SampleRole::Stab };
         for (int l = 0; l < kLanes; ++l) samplers[(size_t) l] = std::make_unique<SampleEngine> (roles[l]);
-        for (auto& u : useSample) u.store (false);
+        for (auto& a : acids) a = std::make_unique<AcidEngine>();
+        for (auto& u : mode) u.store (0);
         level.fill (1.0f);
         ekoSend.fill (0.0f);
     }
@@ -98,9 +100,17 @@ public:
     {
         if (lane < 0 || lane >= kLanes) return;
         samplers[(size_t) lane]->setSample (a, alt);
-        useSample[(size_t) lane].store (a != nullptr, std::memory_order_release);
+        mode[(size_t) lane].store (a != nullptr ? 1 : 0, std::memory_order_release);
     }
-    bool usesSample (int lane) const noexcept { return lane >= 0 && lane < kLanes && useSample[(size_t) lane].load(); }
+    bool usesSample (int lane) const noexcept { return lane >= 0 && lane < kLanes && mode[(size_t) lane].load() == 1; }
+
+    // Gamla KOLV-synten på spåret (message-tråden)
+    void setAcid (int lane, int recipe, unsigned variant) noexcept
+    {
+        if (lane < 0 || lane >= kLanes) return;
+        acids[(size_t) lane]->setRecipe (recipe, variant);
+        mode[(size_t) lane].store (2, std::memory_order_release);
+    }
 
     void prepare (double sampleRate, int maxBlockSize)
     {
@@ -108,6 +118,7 @@ public:
         maxBlock = std::max (1, maxBlockSize);
         for (auto& e : engines) e->prepare (sr, maxBlock);
         for (auto& e : samplers) e->prepare (sr, maxBlock);
+        for (auto& e : acids) e->prepare (sr, maxBlock);
         for (auto& b : laneL) b.assign ((size_t) maxBlock, 0.0f);
         for (auto& b : laneR) b.assign ((size_t) maxBlock, 0.0f);
         kickL.assign ((size_t) maxBlock, 0.0f); kickR.assign ((size_t) maxBlock, 0.0f);
@@ -123,6 +134,7 @@ public:
     {
         for (auto& e : engines) e->reset();
         for (auto& e : samplers) e->reset();
+        for (auto& e : acids) e->reset();
         for (auto& f : insL) f.reset();
         for (auto& f : insR) f.reset();
         for (auto& c : crushHold) c = {};
@@ -148,6 +160,7 @@ public:
                 const float v = std::clamp (st.macro[l][m] + (offset ? offset[l][m] : 0.0f), 0.0f, 1.0f);
                 engines[(size_t) l]->setMacro (m, v);
                 samplers[(size_t) l]->setMacro (m, v);
+                acids[(size_t) l]->setMacro (m, v);
             }
     }
 
@@ -155,6 +168,7 @@ public:
     {
         engines[(size_t) lane]->setPitchOffset (semis);
         samplers[(size_t) lane]->setPitchOffset (semis);
+        acids[(size_t) lane]->setPitchOffset (semis);
     }
 
     std::array<float, kLanes> level {};
@@ -268,7 +282,8 @@ public:
 private:
     std::array<std::unique_ptr<IEngine>, kLanes> engines;
     std::array<std::unique_ptr<SampleEngine>, kLanes> samplers;
-    std::array<std::atomic<bool>, kLanes> useSample;
+    std::array<std::unique_ptr<AcidEngine>, kLanes> acids;
+    std::array<std::atomic<int>, kLanes> mode; // 0 synt, 1 sampel, 2 gamla KOLV
     std::array<std::vector<float>, kLanes> laneL, laneR;
     std::vector<float> kickL, kickR, busL, busR, ekoIn;
     std::vector<float> pumpShape;
@@ -287,7 +302,12 @@ private:
 
     IEngine* active (int l) noexcept
     {
-        return useSample[(size_t) l].load (std::memory_order_acquire) ? (IEngine*) samplers[(size_t) l].get() : engines[(size_t) l].get();
+        switch (mode[(size_t) l].load (std::memory_order_acquire))
+        {
+            case 1:  return samplers[(size_t) l].get();
+            case 2:  return acids[(size_t) l].get();
+            default: return engines[(size_t) l].get();
+        }
     }
 
     // Båda motorerna renderas, så att svansen från den gamla ringar ut när man byter ljud
@@ -295,6 +315,7 @@ private:
     {
         engines[(size_t) l]->render (L, R, n);
         samplers[(size_t) l]->render (L, R, n);
+        acids[(size_t) l]->render (L, R, n);
     }
 
     static float crushSample (float x, float bits) noexcept

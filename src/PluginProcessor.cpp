@@ -897,6 +897,14 @@ void KolvProcessor::refreshSounds()
     {
         const auto& src = source[(size_t) l];
         if (src == "synt") { engines.setSample (l, nullptr); applied[l] = {}; continue; }
+        if (src.startsWith ("kolv:"))
+        {
+            auto parts = juce::StringArray::fromTokens (src, ":", "");
+            const int recipe = juce::jlimit (0, kNumAcidRecipes - 1, parts[1].getIntValue());
+            engines.setAcid (l, recipe, (unsigned) juce::jmax (0, parts[2].getIntValue()));
+            applied[l] = src;
+            continue;
+        }
         juce::String name = src.isNotEmpty() ? src : juce::String::fromUTF8 (kitSampleFor (kit, l));
         const SampleData* a = lib.load (name);
         if (a == nullptr) // okänt namn (t.ex. från en äldre version): ta kitets ljud
@@ -928,11 +936,26 @@ juce::String KolvProcessor::laneSoundName (int lane) const
 {
     if (lane < 0 || lane >= kLanes) return {};
     if (applied[lane].isEmpty()) return "SYNT";
+    if (applied[lane].startsWith ("kolv:"))
+    {
+        auto parts = juce::StringArray::fromTokens (applied[lane], ":", "");
+        return "KOLV " + juce::String::fromUTF8 (acidRecipes()[juce::jlimit (0, kNumAcidRecipes - 1, parts[1].getIntValue())].name)
+             + " " + juce::String (parts[2].getIntValue() % 100);
+    }
     return SampleLibrary::displayName (applied[lane]);
 }
 
 void KolvProcessor::shuffleLaneSound (int lane)
 {
+    if (source[(size_t) lane].startsWith ("kolv:"))
+    {
+        // gamla KOLV: ny variant, ibland ett nytt recept
+        auto& r = juce::Random::getSystemRandom();
+        auto parts = juce::StringArray::fromTokens (source[(size_t) lane], ":", "");
+        const int recipe = r.nextFloat() < 0.3f ? r.nextInt (kNumAcidRecipes) : parts[1].getIntValue();
+        setLaneSource (lane, "kolv:" + juce::String (recipe) + ":" + juce::String (1 + r.nextInt (999)));
+        return;
+    }
     auto pool = shufflePool (lane);
     pool.removeString (applied[lane]);
     if (pool.isEmpty()) return;
