@@ -3,6 +3,7 @@
 
 #include "Gui.h"
 #include "PluginProcessor.h"
+#include "Sprak.h"
 
 class BanaPanel : public juce::Component
 {
@@ -24,9 +25,9 @@ public:
         setupBox (target, id + "mal", targetAtt);
         setupBox (lane, id + "spar", laneAtt);
         setupBox (rate, id + "takt", rateAtt);
-        target.setTooltip (juce::String::fromUTF8 ("Vad banan rycker i. M1–M4 styr även rattar i inladdade VST:er."));
-        lane.setTooltip (juce::String::fromUTF8 ("Vilket spår banan verkar på."));
-        rate.setTooltip (juce::String::fromUTF8 ("Banans egen takt. Olika takter mot varandra ger polyrytm."));
+        target.setTooltip (sprak::trU ("Vad banan rycker i. M1–M4 styr även rattar i inladdade VST:er."));
+        lane.setTooltip (sprak::trU ("Vilket spår banan verkar på."));
+        rate.setTooltip (sprak::trU ("Banans egen takt. Olika takter mot varandra ger polyrytm."));
 
         auto setupBar = [&] (juce::Slider& sl, const juce::String& pid, std::unique_ptr<SlAtt>& att, const char* tip)
         {
@@ -35,7 +36,7 @@ public:
             sl.setColour (juce::Slider::trackColourId, KolvColours::coldDk.withAlpha (0.55f));
             sl.setColour (juce::Slider::textBoxTextColourId, KolvColours::text);
             sl.setColour (juce::Slider::backgroundColourId, KolvColours::raised);
-            sl.setTooltip (juce::String::fromUTF8 (tip));
+            sl.setTooltip (sprak::trU (tip));
             att = std::make_unique<SlAtt> (s, pid, sl);
             addAndMakeVisible (sl);
         };
@@ -43,9 +44,9 @@ public:
         setupBar (hits, id + "slag", hitsAtt, "SLAG: hur många slag som sprids ut över stegen");
         setupBar (rot, id + "rot", rotAtt, "ROTERA: flyttar rytmen");
         for (auto* sl : { &steps, &hits, &rot }) sl->onValueChange = [this] { repaint(); };
-        steps.textFromValueFunction = [] (double v) { return juce::String::fromUTF8 ("STEG ") + juce::String ((int) v); };
-        hits.textFromValueFunction  = [] (double v) { return juce::String::fromUTF8 ("SLAG ") + juce::String ((int) v); };
-        rot.textFromValueFunction   = [] (double v) { return juce::String::fromUTF8 ("ROT ") + juce::String ((int) v); };
+        steps.textFromValueFunction = [] (double v) { return sprak::trU ("STEG ") + juce::String ((int) v); };
+        hits.textFromValueFunction  = [] (double v) { return sprak::trU ("SLAG ") + juce::String ((int) v); };
+        rot.textFromValueFunction   = [] (double v) { return sprak::trU ("ROT ") + juce::String ((int) v); };
         for (auto* sl : { &steps, &hits, &rot }) sl->updateText();
 
         depth.attach (s, id + "djup", "DJUP");
@@ -127,6 +128,6 @@ private:
     juce::Slider steps, hits, rot;
     std::unique_ptr<SlAtt> stepsAtt, hitsAtt, rotAtt;
     Knob depth, decay;
-    DiceButton dice { juce::String::fromUTF8 ("Slumpa den här banan") };
+    DiceButton dice { sprak::trU ("Slumpa den här banan") };
     juce::Rectangle<int> circleArea;
 };

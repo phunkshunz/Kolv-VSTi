@@ -1,10 +1,11 @@
 #include "PluginEditor.h"
+#include "Sprak.h"
 
 using namespace KolvColours;
 
 namespace
 {
-juce::String u8 (const char* s) { return juce::String::fromUTF8 (s); }
+juce::String u8 (const char* s) { return sprak::trU (s); }
 
 juce::Colour phaseColour (int p)
 {
@@ -39,7 +40,7 @@ const char* styleNameOf (int idx, const juce::String& learned)
 }
 } // namespace
 
-KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
+KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
 {
     setLookAndFeel (&lnf);
     auto& s = proc.apvts;
@@ -248,13 +249,13 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (p), proc (p)
     startTimerHz (30);
 }
 
-KolvEditor::~KolvEditor()
+KolvPanel::~KolvPanel()
 {
     stopTimer();
     setLookAndFeel (nullptr);
 }
 
-void KolvEditor::showTab (int t)
+void KolvPanel::showTab (int t)
 {
     tab = juce::jlimit (0, 2, t);
     for (int i = 0; i < 3; ++i)
@@ -271,14 +272,14 @@ void KolvEditor::showTab (int t)
     repaint();
 }
 
-void KolvEditor::setStatus (const juce::String& s)
+void KolvPanel::setStatus (const juce::String& s)
 {
     status = s;
     repaint (statusArea);
 }
 
 // ---------------- racket ----------------
-void KolvEditor::refreshSlots()
+void KolvPanel::refreshSlots()
 {
     static const char* macroInfo[] = { "öppenhet (följer energin)", "klang 1", "klang 2", "klang 3" };
     for (int i = 0; i < kolv::kLanes; ++i)
@@ -305,7 +306,7 @@ void KolvEditor::refreshSlots()
     }
 }
 
-void KolvEditor::slotMenu (int lane)
+void KolvPanel::slotMenu (int lane)
 {
     auto& lib = kolv::SampleLibrary::get();
     const bool loaded = proc.rack.isLoaded (lane);
@@ -409,7 +410,7 @@ juce::String pluginPattern()
 }
 } // namespace
 
-void KolvEditor::loadPlugin (int lane, bool fx, const juce::File& f)
+void KolvPanel::loadPlugin (int lane, bool fx, const juce::File& f)
 {
     const auto err = fx ? proc.rack.loadFxFile (lane, f) : proc.rack.loadFile (lane, f);
     if (err.isNotEmpty()) { setStatus (err); refreshSlots(); return; }
@@ -425,7 +426,7 @@ void KolvEditor::loadPlugin (int lane, bool fx, const juce::File& f)
 }
 
 // Favoriter (de senast använda) och MASKINHALLENS syskon, för snabb laddning
-void KolvEditor::addPluginItems (juce::PopupMenu& m, bool fx)
+void KolvPanel::addPluginItems (juce::PopupMenu& m, bool fx)
 {
     juce::PopupMenu fav, sib;
     const auto favs = HostRack::Favorites::load (fx);
@@ -436,7 +437,7 @@ void KolvEditor::addPluginItems (juce::PopupMenu& m, bool fx)
     m.addSubMenu (u8 ("MASKINHALLEN"), sib, sibs.size() > 0);
 }
 
-bool KolvEditor::handlePluginItem (int lane, bool fx, int r)
+bool KolvPanel::handlePluginItem (int lane, bool fx, int r)
 {
     if (r >= 3000 && r < 3100)
     {
@@ -471,7 +472,7 @@ bool KolvEditor::handlePluginItem (int lane, bool fx, int r)
     return false;
 }
 
-void KolvEditor::fxMenu (int lane)
+void KolvPanel::fxMenu (int lane)
 {
     const bool on = proc.rack.isFxLoaded (lane);
     juce::PopupMenu m;
@@ -504,7 +505,7 @@ void KolvEditor::fxMenu (int lane)
     });
 }
 
-void KolvEditor::macroClicked (int lane, int macro)
+void KolvPanel::macroClicked (int lane, int macro)
 {
     if (! proc.rack.isLoaded (lane)) return;
     if (! proc.rack.linked (lane, macro))
@@ -526,7 +527,7 @@ void KolvEditor::macroClicked (int lane, int macro)
     });
 }
 
-void KolvEditor::doLearnMidi()
+void KolvPanel::doLearnMidi()
 {
     chooser = std::make_unique<juce::FileChooser> (u8 ("Välj MIDI-loopar att lära av"), juce::File::getSpecialLocation (juce::File::userHomeDirectory), "*.mid;*.midi");
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
@@ -539,7 +540,7 @@ void KolvEditor::doLearnMidi()
     });
 }
 
-void KolvEditor::doExport()
+void KolvPanel::doExport()
 {
     juce::PopupMenu m;
     m.addSectionHeader (u8 ("Hur många takter?"));
@@ -566,7 +567,7 @@ void KolvEditor::doExport()
 }
 
 // ---------------- tid ----------------
-void KolvEditor::timerCallback()
+void KolvPanel::timerCallback()
 {
     for (int l = 0; l < kolv::kLanes; ++l)
     {
@@ -594,7 +595,7 @@ void KolvEditor::timerCallback()
     for (auto& g : gridAreas) repaint (g);
 }
 
-void KolvEditor::mouseDown (const juce::MouseEvent& e)
+void KolvPanel::mouseDown (const juce::MouseEvent& e)
 {
     if (logoArea.contains (e.getPosition()))
     {
@@ -605,7 +606,7 @@ void KolvEditor::mouseDown (const juce::MouseEvent& e)
 }
 
 // ---------------- layout ----------------
-void KolvEditor::resized()
+void KolvPanel::resized()
 {
     auto r = getLocalBounds().reduced (14);
     headerArea = r.removeFromTop (64);
@@ -745,7 +746,7 @@ void KolvEditor::resized()
 }
 
 // ---------------- ritning ----------------
-void KolvEditor::paint (juce::Graphics& g)
+void KolvPanel::paint (juce::Graphics& g)
 {
     g.fillAll (ground);
     paintHeader (g, headerArea);
@@ -768,7 +769,7 @@ void KolvEditor::paint (juce::Graphics& g)
         g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
         g.drawText (u8 ("STÖK"), kross.getBounds().withY (stokArea.getY()).withHeight (10).withWidth (200), juce::Justification::centredLeft);
         g.drawText (u8 ("DUB-EKO"), ekoTid.getBounds().withY (stokArea.getY()).withHeight (10).withWidth (300), juce::Justification::centredLeft);
-        g.drawText ("TID", ekoTid.getBounds().translated (0, -14).withHeight (12), juce::Justification::centredLeft);
+        g.drawText (sprak::tr ("TID"), ekoTid.getBounds().translated (0, -14).withHeight (12), juce::Justification::centredLeft);
     }
 
     g.setColour (muted);
@@ -793,12 +794,12 @@ void KolvEditor::paint (juce::Graphics& g)
                 statusArea, juce::Justification::centredLeft, true);
 }
 
-void KolvEditor::paintHeader (juce::Graphics& g, juce::Rectangle<int> r)
+void KolvPanel::paintHeader (juce::Graphics& g, juce::Rectangle<int> r)
 {
     auto left = r;
     g.setColour (sodium);
     g.setFont (juce::FontOptions (44.0f, juce::Font::bold).withHorizontalScale (0.85f));
-    g.drawText ("KOLV", left.removeFromLeft (120), juce::Justification::centredLeft);
+    g.drawText (sprak::tr ("KOLV"), left.removeFromLeft (120), juce::Justification::centredLeft);
 
     {
         auto sub = left.removeFromLeft (340);
@@ -810,7 +811,7 @@ void KolvEditor::paintHeader (juce::Graphics& g, juce::Rectangle<int> r)
         g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
         auto styleLine = sub.removeFromTop (18);
         const juce::String styleName = u8 (styleNameOf (si, proc.learnedName()));
-        g.drawText (styleName, styleLine, juce::Justification::centredLeft);
+        g.drawText (sprak::tr (styleName), styleLine, juce::Justification::centredLeft);
         const int sw = juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), styleName);
         g.setColour (sodium);
         g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
@@ -838,7 +839,7 @@ void KolvEditor::paintHeader (juce::Graphics& g, juce::Rectangle<int> r)
     g.fillRoundedRectangle (meter.toFloat().withWidth (meter.getWidth() * juce::jlimit (0.0f, 1.0f, energy)), 3.0f);
     g.setColour (muted);
     g.setFont (juce::FontOptions (9.5f));
-    g.drawText ("ENERGI", meter.translated (0, -14), juce::Justification::centredLeft);
+    g.drawText (sprak::tr ("ENERGI"), meter.translated (0, -14), juce::Justification::centredLeft);
 
     const float cpu = proc.live.cpu.load();
     auto cpuBar = meter.translated (0, 24).withHeight (6);
@@ -847,7 +848,7 @@ void KolvEditor::paintHeader (juce::Graphics& g, juce::Rectangle<int> r)
     g.setColour (cpu > 0.7f ? sodium : coldDk);
     g.fillRoundedRectangle (cpuBar.toFloat().withWidth (cpuBar.getWidth() * juce::jlimit (0.0f, 1.0f, cpu)), 2.0f);
     g.setColour (muted);
-    g.drawText ("CPU " + juce::String (juce::roundToInt (cpu * 100.0f)) + "%", cpuBar.translated (0, 8).withHeight (12), juce::Justification::centredLeft);
+    g.drawText (sprak::tr ("CPU ") + juce::String (juce::roundToInt (cpu * 100.0f)) + "%", cpuBar.translated (0, 8).withHeight (12), juce::Justification::centredLeft);
 
     right.removeFromRight (16);
     g.setColour (playing ? phaseColour (phase) : muted);
@@ -857,11 +858,11 @@ void KolvEditor::paintHeader (juce::Graphics& g, juce::Rectangle<int> r)
     g.setColour (text);
     g.setFont (juce::FontOptions (11.0f));
     static const char* notes[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-    g.drawText ("TAKT " + juce::String (bar + 1) + "   ROT " + notes[((proc.live.root.load() % 12) + 12) % 12] + "m",
+    g.drawText (sprak::tr ("TAKT ") + juce::String (bar + 1) + "   ROT " + notes[((proc.live.root.load() % 12) + 12) % 12] + "m",
                 right, juce::Justification::topRight);
 }
 
-void KolvEditor::paintArc (juce::Graphics& g, juce::Rectangle<int> r)
+void KolvPanel::paintArc (juce::Graphics& g, juce::Rectangle<int> r)
 {
     drawPanel (g, r, {});
     auto a = r.reduced (12, 10);
@@ -907,7 +908,7 @@ void KolvEditor::paintArc (juce::Graphics& g, juce::Rectangle<int> r)
     g.fillRect (juce::Rectangle<float> (x - 1.0f, (float) a.getY() - 2.0f, 2.0f, (float) a.getHeight() + 4.0f));
 }
 
-void KolvEditor::paintLanes (juce::Graphics& g, juce::Rectangle<int> r)
+void KolvPanel::paintLanes (juce::Graphics& g, juce::Rectangle<int> r)
 {
     drawPanel (g, r, {});
     const long gstep = proc.live.globalStep.load();
@@ -956,4 +957,40 @@ void KolvEditor::paintLanes (juce::Graphics& g, juce::Rectangle<int> r)
             }
         }
     }
+}
+
+//==============================================================================
+KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (&p), proc (p)
+{
+    sprak::laddaOm();
+    byggPanel();
+    sprakKnapp.accent = sodium;
+    sprakKnapp.onClick = [this]
+    {
+        sprak::sattEngelska (! sprak::engelska());
+        // bygg om panelen efter klicket, aldrig mitt i det
+        juce::Component::SafePointer<KolvEditor> self (this);
+        juce::MessageManager::callAsync ([self] { if (self != nullptr) self->byggPanel(); });
+    };
+    addAndMakeVisible (sprakKnapp);
+    setSize (1260, 820);
+}
+
+KolvEditor::~KolvEditor() = default;
+
+void KolvEditor::byggPanel()
+{
+    panel.reset();
+    panel = std::make_unique<KolvPanel> (proc);
+    sprak::oversattAllt (*panel);
+    addAndMakeVisible (*panel);
+    sprakKnapp.toFront (false);
+    sprakKnapp.repaint();
+    if (getWidth() > 0) resized();
+}
+
+void KolvEditor::resized()
+{
+    if (panel != nullptr) panel->setBounds (getLocalBounds());
+    sprakKnapp.setBounds (14 + 120 + 296, 14 + 8, 38, 14);
 }

@@ -17,6 +17,7 @@
 #include "core/Sequencer.h"
 #include <array>
 #include <atomic>
+#include "Sprak.h"
 
 class HostRack
 {
@@ -67,7 +68,7 @@ public:
         for (auto* f : formats.getFormats())
             if (f->fileMightContainThisPluginType (file.getFullPathName()))
                 f->findAllTypesForFile (types, file.getFullPathName());
-        if (types.isEmpty()) return juce::String::fromUTF8 ("Hittade inget plugin i filen.");
+        if (types.isEmpty()) return sprak::trU ("Hittade inget plugin i filen.");
         // föredra instrument
         const juce::PluginDescription* pick = types[0];
         for (auto* t : types) if (t->isInstrument) { pick = t; break; }
@@ -80,7 +81,7 @@ public:
         for (auto* f : formats.getFormats())
             if (f->fileMightContainThisPluginType (file.getFullPathName()))
                 f->findAllTypesForFile (types, file.getFullPathName());
-        if (types.isEmpty()) return juce::String::fromUTF8 ("Hittade inget plugin i filen.");
+        if (types.isEmpty()) return sprak::trU ("Hittade inget plugin i filen.");
         const juce::PluginDescription* pick = types[0];
         for (auto* t : types) if (! t->isInstrument) { pick = t; break; }
         return loadDescription (lane, *pick, {}, true);
@@ -91,7 +92,7 @@ public:
         if (lane < 0 || lane >= kolv::kLanes) return "?";
         juce::String err;
         auto inst = formats.createPluginInstance (desc, sr, block, err);
-        if (! inst) return err.isNotEmpty() ? err : juce::String::fromUTF8 ("Kunde inte starta pluginet.");
+        if (! inst) return err.isNotEmpty() ? err : sprak::trU ("Kunde inte starta pluginet.");
 
         inst->enableAllBuses();
         inst->setPlayHead (playHead);
@@ -147,7 +148,7 @@ public:
                     auto* p = params[i];
                     if (used.contains (i) || ! p->isAutomatable() || p->isDiscrete() || p->isMetaParameter()) continue;
                     const auto nm = p->getName (64).toLowerCase();
-                    if (! nm.contains (juce::String::fromUTF8 (wants[m][w]))) continue;
+                    if (! nm.contains (sprak::trU (wants[m][w]))) continue;
                     if (isRisky (nm)) continue;
                     const float v = p->getValue();
                     s.links[(size_t) m] = { i, juce::jmax (0.0f, v - 0.35f), juce::jmin (1.0f, v + 0.35f), -1.0f };
@@ -533,7 +534,7 @@ private:
     static bool isRisky (const juce::String& nm)
     {
         for (auto* w : { "volume", "volym", "gain", "level", "nivå", "master", "output", "out ", "bypass", "mix", "dry", "wet", "tempo", "bpm", "midi", "channel", "kanal", "spela", "play", "seed", "preset", "program" })
-            if (nm.contains (juce::String::fromUTF8 (w))) return true;
+            if (nm.contains (sprak::trU (w))) return true;
         return nm == "ut" || nm == "out";
     }
 

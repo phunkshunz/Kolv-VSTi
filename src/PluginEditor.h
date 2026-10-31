@@ -4,12 +4,14 @@
 #include "Gui.h"
 #include "About.h"
 #include "BanaPanel.h"
+#include "Sprak.h"
 
-class KolvEditor : public juce::AudioProcessorEditor, private juce::Timer
+// Själva panelen. Byggs om när språket byts.
+class KolvPanel : public juce::Component, private juce::Timer
 {
 public:
-    explicit KolvEditor (KolvProcessor&);
-    ~KolvEditor() override;
+    explicit KolvPanel (KolvProcessor&);
+    ~KolvPanel() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -39,10 +41,10 @@ private:
     using BoxAtt = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
 
     Knob seed, kaos, energi, svang, pump, volym, tempo;
-    DiceButton dice { juce::String::fromUTF8 ("Ny låt: slumpa seed") };
+    DiceButton dice { sprak::trU ("Ny låt: slumpa seed") };
     juce::ComboBox stil, fras, langd, rot, kanaler, kit;
     std::unique_ptr<BoxAtt> stilAtt, frasAtt, langdAtt, rotAtt, kanalerAtt, kitAtt;
-    DiceButton kitDice { juce::String::fromUTF8 ("Slumpa ett annat kit") };
+    DiceButton kitDice { sprak::trU ("Slumpa ett annat kit") };
 
     // idéer
     juce::TextButton ideaBtn, similarBtn, prevBtn, nextBtn, gnistaBtn;
@@ -77,11 +79,31 @@ private:
 
     std::unique_ptr<juce::FileChooser> chooser;
 
-    AboutOverlay about { "KOLV", juce::String::fromUTF8 ("Techno-dirigent · bygger låten medan den spelar") };
+    AboutOverlay about { "KOLV", sprak::trU ("Techno-dirigent · bygger låten medan den spelar") };
 
     juce::Rectangle<int> headerArea, arcArea, lanesArea, controlsArea, logoArea, statusArea;
     std::array<juce::Rectangle<int>, kolv::kLanes> laneRows, gridAreas;
     std::array<float, kolv::kLanes> flash {};
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KolvPanel)
+};
+
+//==============================================================================
+// Ramen runt panelen: SV | EN-knappen bygger om panelen på valt språk.
+class KolvEditor : public juce::AudioProcessorEditor
+{
+public:
+    explicit KolvEditor (KolvProcessor&);
+    ~KolvEditor() override;
+    void resized() override;
+    void paint (juce::Graphics& g) override { g.fillAll (juce::Colour (0xff121314)); }
+
+private:
+    void byggPanel();
+
+    KolvProcessor& proc;
+    std::unique_ptr<KolvPanel> panel;
+    sprak::Knapp sprakKnapp;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KolvEditor)
 };
