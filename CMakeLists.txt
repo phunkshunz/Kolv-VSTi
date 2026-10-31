@@ -20,6 +20,11 @@ FetchContent_MakeAvailable(JUCE)
 # Format kan begränsas vid testbyggen, t.ex. -DKOLV_FORMATS=VST3
 set(KOLV_FORMATS "VST3;AU;Standalone" CACHE STRING "Pluginformat att bygga")
 
+# Linux: bygg även LV2
+set(PHZ_EXTRA_FORMATS "")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(PHZ_EXTRA_FORMATS LV2)
+endif()
 juce_add_plugin(Kolv
     COMPANY_NAME "phunkshunz"
     PRODUCT_NAME "KOLV"
@@ -34,7 +39,8 @@ juce_add_plugin(Kolv
     COPY_PLUGIN_AFTER_BUILD FALSE
     VST3_CATEGORIES Instrument Synth
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
-    FORMATS ${KOLV_FORMATS})
+    LV2URI "https://phunkshunz.github.io/lv2/Kolv"
+    FORMATS ${KOLV_FORMATS} ${PHZ_EXTRA_FORMATS})
 
 target_sources(Kolv
     PRIVATE
