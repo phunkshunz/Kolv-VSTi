@@ -28,6 +28,7 @@ inline constexpr Par kOrdlista[] =
     { "Kunde inte starta pluginet.", "Could not start the plugin." },
     { "längd", "length" },
     { "KOLVFAVORITER", "KOLV FAVOURITES" },
+    { "FRAS", "PHRASE" },
     { "nivå", "level" },
     { "LÄRD", "LEARNED" },
     { "KAOS", "CHAOS" },
