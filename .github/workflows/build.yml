@@ -136,7 +136,7 @@ jobs:
   # .../releases/latest/download/KOLV-macOS.zip alltid ger senaste versionen.
   release:
     if: github.event_name == 'push'
-    needs: [macos, windows]
+    needs: [macos, windows, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -157,3 +157,4 @@ jobs:
             dist/KOLV-macOS-AppleSilicon.zip
             dist/KOLV-macOS-Intel.zip
             dist/KOLV-Windows.zip
+            dist/KOLV-Linux.zip
