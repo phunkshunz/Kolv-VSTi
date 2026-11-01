@@ -1,0 +1,101 @@
+name: Bygg KOLV-DEMO
+
+# Startas för hand (Actions > Bygg KOLV-DEMO > Run workflow).
+# Zipparna hamnar som artefakter och läggs sedan upp som gratis nedladdning
+# i den publika repon maskinhallen. Inga releaser här, betalversionen syns aldrig.
+on:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Konfigurera
+        run: >
+          cmake -B build
+          -DKOLV_DEMO=ON
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Bygg
+        run: cmake --build build --config Release -j 3
+
+      - name: Paketera
+        run: |
+          ART=build/Kolv_artefacts/Release
+          D=dist/KOLV-DEMO
+          mkdir -p $D
+          cp -R "$ART/VST3/KOLV-DEMO.vst3" $D/
+          cp -R "$ART/AU/KOLV-DEMO.component" $D/
+          cp -R "$ART/Standalone/KOLV-DEMO.app" $D/
+          sed 's/KOLV\./KOLV-DEMO./g; s/Installerar KOLV/Installerar KOLV-DEMO/; s/Klart! KOLV/Klart! KOLV-DEMO/' scripts/installera.command > $D/installera.command
+          chmod +x $D/installera.command
+          for b in $D/KOLV-DEMO.vst3 $D/KOLV-DEMO.component $D/KOLV-DEMO.app; do
+            codesign --force --deep --sign - "$b"
+          done
+          cd dist && ditto -c -k --keepParent KOLV-DEMO KOLV-DEMO-macOS.zip
+          ls -la
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KOLV-DEMO-macOS
+          path: dist/KOLV-DEMO-macOS.zip
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Konfigurera
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64 -DKOLV_DEMO=ON
+
+      - name: Bygg
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Paketera
+        shell: pwsh
+        run: |
+          $ART = "build/Kolv_artefacts/Release"
+          New-Item -ItemType Directory -Force dist/KOLV-DEMO | Out-Null
+          Copy-Item -Recurse "$ART/VST3/KOLV-DEMO.vst3" dist/KOLV-DEMO/
+          Copy-Item "$ART/Standalone/KOLV-DEMO.exe" dist/KOLV-DEMO/
+          (Get-Content scripts/installera.bat) -replace 'KOLV\.vst3', 'KOLV-DEMO.vst3' -replace 'Klart! KOLV', 'Klart! KOLV-DEMO' | Set-Content dist/KOLV-DEMO/installera.bat
+          Compress-Archive -Path dist/KOLV-DEMO -DestinationPath dist/KOLV-DEMO-Windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KOLV-DEMO-Windows
+          path: dist/KOLV-DEMO-Windows.zip
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installera beroenden
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev ladspa-sdk libcurl4-openssl-dev libfreetype6-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libwebkit2gtk-4.0-dev libglu1-mesa-dev mesa-common-dev
+
+      - name: Konfigurera
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DKOLV_DEMO=ON
+
+      - name: Bygg
+        run: cmake --build build --config Release --target Kolv_VST3 Kolv_LV2 -j 4
+
+      - name: Paketera
+        run: |
+          mkdir -p dist/KOLV-DEMO
+          cp -R build/Kolv_artefacts/Release/VST3/*.vst3 dist/KOLV-DEMO/
+          cp -R build/Kolv_artefacts/Release/LV2/*.lv2 dist/KOLV-DEMO/
+          cp scripts/installera-linux.sh dist/KOLV-DEMO/
+          chmod +x dist/KOLV-DEMO/installera-linux.sh
+          cd dist && zip -r -y KOLV-DEMO-Linux.zip KOLV-DEMO
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KOLV-DEMO-Linux
+          path: dist/KOLV-DEMO-Linux.zip

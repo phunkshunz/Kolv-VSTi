@@ -25,12 +25,26 @@ set(PHZ_EXTRA_FORMATS "")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(PHZ_EXTRA_FORMATS LV2)
 endif()
+# DEMO: cmake -DKOLV_DEMO=ON ger KOLV-DEMO, ett eget plugin som kan ligga bredvid fullversionen
+option(KOLV_DEMO "Bygg demoversionen" OFF)
+if(KOLV_DEMO)
+    set(KOLV_PRODUCT "KOLV-DEMO")
+    set(KOLV_BUNDLE "com.phunkshunz.kolvdemo")
+    set(KOLV_CODE Kdem)
+    set(KOLV_LV2 "https://phunkshunz.github.io/lv2/KolvDemo")
+else()
+    set(KOLV_PRODUCT "KOLV")
+    set(KOLV_BUNDLE "com.phunkshunz.kolv")
+    set(KOLV_CODE Kolv)
+    set(KOLV_LV2 "https://phunkshunz.github.io/lv2/Kolv")
+endif()
+
 juce_add_plugin(Kolv
     COMPANY_NAME "phunkshunz"
-    PRODUCT_NAME "KOLV"
-    BUNDLE_ID "com.phunkshunz.kolv"
+    PRODUCT_NAME "${KOLV_PRODUCT}"
+    BUNDLE_ID "${KOLV_BUNDLE}"
     PLUGIN_MANUFACTURER_CODE Phnk
-    PLUGIN_CODE Kolv
+    PLUGIN_CODE ${KOLV_CODE}
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT TRUE
@@ -39,7 +53,7 @@ juce_add_plugin(Kolv
     COPY_PLUGIN_AFTER_BUILD FALSE
     VST3_CATEGORIES Instrument Synth
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
-    LV2URI "https://phunkshunz.github.io/lv2/Kolv"
+    LV2URI "${KOLV_LV2}"
     FORMATS ${KOLV_FORMATS} ${PHZ_EXTRA_FORMATS})
 
 target_sources(Kolv
@@ -53,6 +67,10 @@ file(GLOB KOLV_LIBRARY CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/libr
 juce_add_binary_data(KolvData SOURCES ${KOLV_LIBRARY})
 
 target_include_directories(Kolv PRIVATE src)
+
+if(KOLV_DEMO)
+    target_compile_definitions(Kolv PUBLIC KOLV_DEMO=1)
+endif()
 
 target_compile_definitions(Kolv
     PUBLIC

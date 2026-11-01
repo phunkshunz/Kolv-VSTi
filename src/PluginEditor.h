@@ -14,6 +14,7 @@ public:
     ~KolvPanel() override;
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
 
@@ -55,6 +56,11 @@ private:
     std::unique_ptr<BtnAtt> energiAutoAtt, spelaAtt, midiUtAtt, evighetAtt, stilVandringAtt, tonVandringAtt;
     juce::TextButton learnBtn, gillaBtn { "GILLA" }, angraBtn, exportBtn { "EXPORT MIDI..." };
     juce::String status;
+
+    // DEMO: köpknapp och listan över låsta delar (får ett hänglås)
+    juce::TextButton buyBtn;
+    std::vector<juce::Component*> demoLocked;
+    void setupDemo();
 
     std::array<juce::TextButton, kolv::kLanes> lockBtn;
     std::array<std::unique_ptr<BtnAtt>, kolv::kLanes> lockAtt;

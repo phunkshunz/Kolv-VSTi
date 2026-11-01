@@ -243,6 +243,7 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
     addChildComponent (ekoTid);
 
     addChildComponent (about);
+    if (KolvProcessor::isDemo) setupDemo();
     setSize (1260, 820);
     showTab (0);
     refreshSlots();
@@ -253,6 +254,65 @@ KolvPanel::~KolvPanel()
 {
     stopTimer();
     setLookAndFeel (nullptr);
+}
+
+// ---------------- demo ----------------
+void KolvPanel::setupDemo()
+{
+    std::vector<juce::Component*> l { &seed, &dice, &kitDice, &kit, &rot, &fras, &langd, &kanaler, &pump, &midiUt, &evighet, &stilVandring,
+                                      &tonVandring, &learnBtn, &gillaBtn, &angraBtn, &exportBtn, &gnistaBtn, &banorDice,
+                                      &skev, &ekoFb, &ekoTon, &ekoNiv, &ekoTid };
+    for (int i = 0; i < kolv::kLanes; ++i)
+    {
+        l.push_back (&soundDice[(size_t) i]);
+        l.push_back (&slotBtn[(size_t) i]);
+        l.push_back (&fxBtn[(size_t) i]);
+        l.push_back (&showBtn[(size_t) i]);
+        for (auto& mb : macroBtn[(size_t) i]) l.push_back (&mb);
+    }
+    for (auto& bp : banaPanels) l.push_back (bp.get());
+    demoLocked = l;
+
+    const auto tip = u8 ("Finns i fullversionen");
+    for (auto* c : demoLocked)
+    {
+        c->setEnabled (false);
+        c->setAlpha (0.35f);
+        if (auto* k = dynamic_cast<Knob*> (c)) k->slider.setTooltip (tip);
+        else if (auto* t = dynamic_cast<juce::SettableTooltipClient*> (c)) t->setTooltip (tip);
+    }
+
+    // NY IDÉ och LIKNANDE ger oändligt med låtar, så i demon sitter köpknappen där
+    ideaBtn.setVisible (false);
+    similarBtn.setVisible (false);
+    buyBtn.setButtonText (u8 ("KÖP FULLVERSION"));
+    buyBtn.setTooltip (u8 ("Lås upp allt i KOLV: €20, eller €10 med koden jim.paa"));
+    buyBtn.setColour (juce::TextButton::buttonColourId, sodium);
+    buyBtn.setColour (juce::TextButton::textColourOffId, juce::Colours::black);
+    buyBtn.onClick = [] { juce::URL ("https://payhip.com/b/byKko").launchInDefaultBrowser(); };
+    addAndMakeVisible (buyBtn);
+    prevBtn.setTooltip (u8 ("Förra demo-låten"));
+    nextBtn.setTooltip (u8 ("Nästa demo-låt"));
+    status = u8 ("DEMO: 5 låtar, byt med pilarna. Vrid på KAOS, ENERGI, SVÄNG, NIV, EKO och KROSS. Resten finns i fullversionen.");
+}
+
+void KolvPanel::paintOverChildren (juce::Graphics& g)
+{
+    if (! KolvProcessor::isDemo || about.isVisible()) return;
+    for (auto* c : demoLocked)
+    {
+        if (! c->isVisible() || c->getWidth() < 12) continue;
+        // litet hänglås i övre högra hörnet
+        const auto b = c->getBounds().toFloat();
+        const float w = 8.0f, h = 6.0f;
+        juce::Rectangle<float> body (b.getRight() - w - 1.0f, b.getY() + 5.0f, w, h);
+        g.setColour (sodium);
+        g.fillRoundedRectangle (body, 1.2f);
+        juce::Path shackle;
+        shackle.addCentredArc (body.getCentreX(), body.getY(), w * 0.32f, w * 0.38f, 0.0f,
+                               -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, true);
+        g.strokePath (shackle, juce::PathStrokeType (1.3f));
+    }
 }
 
 void KolvPanel::showTab (int t)
@@ -622,6 +682,7 @@ void KolvPanel::resized()
         prevBtn.setBounds (ideas.removeFromLeft (30).reduced (0, 4));
         ideas.removeFromLeft (3);
         nextBtn.setBounds (ideas.removeFromLeft (30).reduced (0, 4));
+        buyBtn.setBounds (ideaBtn.getX(), ideaBtn.getY() + 4, similarBtn.getRight() - ideaBtn.getX(), ideaBtn.getHeight() - 8);
     }
     r.removeFromTop (8);
     arcArea = r.removeFromTop (58);
@@ -805,7 +866,8 @@ void KolvPanel::paintHeader (juce::Graphics& g, juce::Rectangle<int> r)
         auto sub = left.removeFromLeft (340);
         g.setColour (muted);
         g.setFont (juce::FontOptions (10.5f));
-        g.drawText (u8 ("TECHNO-DIRIGENT · MASKINHALLEN"), sub.removeFromTop (22).withTrimmedTop (6), juce::Justification::bottomLeft);
+        g.setColour (KolvProcessor::isDemo ? sodium : muted);
+        g.drawText (u8 (KolvProcessor::isDemo ? "DEMO · TECHNO-DIRIGENT · MASKINHALLEN" : "TECHNO-DIRIGENT · MASKINHALLEN"), sub.removeFromTop (22).withTrimmedTop (6), juce::Justification::bottomLeft);
         const int si = proc.live.style.load();
         g.setColour (cold);
         g.setFont (juce::FontOptions (13.0f, juce::Font::bold));

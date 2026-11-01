@@ -10,6 +10,11 @@
 #include <array>
 #include <atomic>
 
+// DEMO: byggs med -DKOLV_DEMO=ON. Samma kod, men bara några rattar öppna.
+#ifndef KOLV_DEMO
+ #define KOLV_DEMO 0
+#endif
+
 // Det GUI:t läser. Skrivs av audio-tråden, läses av GUI-timern. Bara atomics, inga lås.
 struct KolvLiveView
 {
@@ -57,7 +62,9 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "KOLV"; }
+    static constexpr bool isDemo = KOLV_DEMO != 0;
+    static constexpr int kDemoSongs = 5;
+    const juce::String getName() const override { return isDemo ? "KOLV DEMO" : "KOLV"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return false; }
@@ -163,6 +170,16 @@ private:
     std::atomic<float>* pKross {}; std::atomic<float>* pSkev {}; std::atomic<float>* pEkoTid {};
     std::atomic<float>* pEkoFb {}; std::atomic<float>* pEkoTon {}; std::atomic<float>* pEkoNiv {};
     std::array<std::array<std::atomic<float>*, 8>, kolv::kBanor> pBana {};
+
+    // Slump: vanligtvis systemets, men demon bygger sina låtar med en fast seed
+    juce::Random* rngOverride = nullptr;
+    juce::Random& rng() { return rngOverride != nullptr ? *rngOverride : juce::Random::getSystemRandom(); }
+   #if KOLV_DEMO
+    std::vector<std::pair<juce::String, float>> demoLocked; // låsta parametrar och deras värden i demo-låten
+    void setupDemo();
+    void captureDemoLocks();
+    void enforceDemo();
+   #endif
 
     kolv::Banor banor;
     std::array<kolv::Event, kolv::kLanes> lastEv {};

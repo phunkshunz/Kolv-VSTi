@@ -164,6 +164,9 @@ KolvProcessor::KolvProcessor()
     pKit = get ("kit");
     for (auto& ls : learned) ls.bind();
     refreshSounds();
+   #if KOLV_DEMO
+    setupDemo();
+   #endif
     startTimerHz (10);
 }
 
@@ -382,7 +385,7 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     bpm = juce::jlimit (20.0, 400.0, bpm);
     live.bpm.store (bpm, std::memory_order_relaxed);
 
-    const bool midiOut = pMidiUt->load() > 0.5f;
+    const bool midiOut = ! isDemo && pMidiUt->load() > 0.5f;
     if (! playing && wasPlaying)
         flushPending (midi, numSamples, true); // stopp: släpp alla toner (ljudsvansarna får ringa ut)
     wasPlaying = playing;
@@ -562,6 +565,7 @@ void KolvProcessor::publishLiveView (long globalStep)
 // ======================= LÄR =======================
 juce::String KolvProcessor::learnFromFiles (const juce::Array<juce::File>& files)
 {
+    if (isDemo) return juce::String::fromUTF8 ("Finns i fullversionen");
     std::vector<LearnNote> notes;
     double offset = 0.0;
     int bpmHint = 0, used = 0;
@@ -627,6 +631,7 @@ juce::String KolvProcessor::learnedName() const
 // ======================= MIDI-EXPORT =======================
 juce::String KolvProcessor::exportMidi (const juce::File& file, int bars)
 {
+    if (isDemo) return juce::String::fromUTF8 ("Finns i fullversionen");
     Settings s = buildSettings();
     std::array<Pin, kMaxPins> pinCopy {};
     {
@@ -750,6 +755,7 @@ void KolvProcessor::getStateInformation (juce::MemoryBlock& destData)
 
 void KolvProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
+    if (isDemo) return; // demon sparar inget: den startar alltid på demo-låt 1
     auto xml = getXmlFromBinary (data, sizeInBytes);
     if (! xml || ! xml->hasTagName (apvts.state.getType())) return;
     auto tree = juce::ValueTree::fromXml (*xml);
@@ -922,6 +928,9 @@ void KolvProcessor::refreshSounds()
 
 void KolvProcessor::timerCallback()
 {
+   #if KOLV_DEMO
+    enforceDemo();
+   #endif
     if (wantedKit() != kitNow) refreshSounds();
 }
 
@@ -976,7 +985,7 @@ void KolvProcessor::setParam (const char* id, float plain)
 // Banor slumpas efter ett recept, så att det blir techno och inte brus
 void KolvProcessor::randomizeBana (int k)
 {
-    auto& r = juce::Random::getSystemRandom();
+    auto& r = rng();
     auto pick = [&] (std::initializer_list<std::pair<int, int>> w)
     {
         int total = 0; for (auto& x : w) total += x.second;
@@ -1016,7 +1025,7 @@ void KolvProcessor::randomizeBana (int k)
 
 juce::String KolvProcessor::randomizeBanor()
 {
-    auto& r = juce::Random::getSystemRandom();
+    auto& r = rng();
     const int active = 3 + r.nextInt (3);
     for (int k = 0; k < kBanor; ++k)
     {
@@ -1088,6 +1097,7 @@ juce::String KolvProcessor::describeIdea() const
 
 juce::String KolvProcessor::newIdea()
 {
+    if (isDemo) return juce::String::fromUTF8 ("Finns i fullversionen");
     auto& rnd = juce::Random::getSystemRandom();
     if (ideas.empty()) pushIdea (captureIdea());
     else ideas[(size_t) ideaPos] = captureIdea(); // spara dina ändringar i den nuvarande
@@ -1112,6 +1122,7 @@ juce::String KolvProcessor::newIdea()
 
 juce::String KolvProcessor::gnista()
 {
+    if (isDemo) return juce::String::fromUTF8 ("Finns i fullversionen");
     auto& r = juce::Random::getSystemRandom();
     auto laneU8 = [] (int l) { return juce::String::fromUTF8 (laneName (l)); };
     for (int attempt = 0; attempt < 8; ++attempt)
@@ -1189,6 +1200,7 @@ juce::String KolvProcessor::gnista()
 
 juce::String KolvProcessor::similarIdea()
 {
+    if (isDemo) return juce::String::fromUTF8 ("Finns i fullversionen");
     if (ideas.empty()) pushIdea (captureIdea());
     else ideas[(size_t) ideaPos] = captureIdea();
 
@@ -1207,12 +1219,72 @@ juce::String KolvProcessor::stepIdea (int dir)
 {
     if (ideas.empty()) return juce::String::fromUTF8 ("Inga idéer än. Tryck NY IDÉ.");
     ideas[(size_t) ideaPos] = captureIdea();
-    const int next = juce::jlimit (0, (int) ideas.size() - 1, ideaPos + dir);
+    const int n = (int) ideas.size();
+    const int next = isDemo ? (ideaPos + dir + n) % n                 // demon går runt bland sina låtar
+                            : juce::jlimit (0, n - 1, ideaPos + dir);
     if (next == ideaPos) return describeIdea();
     ideaPos = next;
     applyIdea (ideas[(size_t) ideaPos]);
+   #if KOLV_DEMO
+    captureDemoLocks();
+   #endif
     return describeIdea();
 }
+
+#if KOLV_DEMO
+// ======================= DEMO =======================
+// Fem färdiga låtar. Byggs med fast slump, så att demon låter likadant varje gång.
+void KolvProcessor::setupDemo()
+{
+    static const int   seeds[kDemoSongs] = { 126, 303, 909, 1990, 4711 };
+    static const int   roots[kDemoSongs] = { 7, 9, 5, 2, 0 };   // G, A, F, D, C
+    static const float svang[kDemoSongs] = { 0.15f, 0.22f, 0.08f, 0.30f, 0.18f };
+
+    setParam ("midiUt", 0.0f);
+    juce::Random fixed (0x4b4f4c56);
+    rngOverride = &fixed;
+    ideas.clear();
+    for (int d = 0; d < kDemoSongs; ++d)
+    {
+        Idea i = captureIdea();
+        i.seed = seeds[d]; i.stil = 0; i.kit = 0; i.rot = roots[d]; i.svang = svang[d];
+        for (auto& x : i.src) x = {};
+        applyIdea (i);
+        randomizeBanor();
+        setParam ("skev", 0.0f);
+        setParam ("kross", 0.0f);
+        ideas.push_back (captureIdea());
+    }
+    rngOverride = nullptr;
+    ideaPos = 0;
+    applyIdea (ideas[0]);
+    captureDemoLocks();
+}
+
+void KolvProcessor::captureDemoLocks()
+{
+    juce::StringArray ids { "seed", "kit", "rot", "fras", "langd", "pump", "midiUt", "kanaler", "evighet", "stilVandring", "tonVandring",
+                            "skev", "ekoTid", "ekoFb", "ekoTon", "ekoNiv" };
+    const char* suf[8] = { "mal", "spar", "steg", "slag", "rot", "takt", "djup", "decay" };
+    for (int k = 0; k < kBanor; ++k) for (auto* x : suf) ids.add ("b" + juce::String (k + 1) + x);
+    demoLocked.clear();
+    for (const auto& id : ids)
+        if (auto* v = apvts.getRawParameterValue (id))
+            demoLocked.push_back ({ id, id == "midiUt" ? 0.0f : v->load() });
+}
+
+// Körs tio gånger i sekunden: låsta parametrar (även automation från DAW:en) går tillbaka
+void KolvProcessor::enforceDemo()
+{
+    for (const auto& [id, v] : demoLocked)
+        if (auto* raw = apvts.getRawParameterValue (id); raw != nullptr && std::abs (raw->load() - v) > 1.0e-4f)
+            setParam (id.toRawUTF8(), v);
+    if ((int) pStil->load() > kNumStyles) setParam ("stil", 0.0f); // LÄRD finns bara i fullversionen
+    bool sourcesChanged = false;
+    for (auto& x : source) if (x.isNotEmpty()) { x = {}; sourcesChanged = true; }
+    if (sourcesChanged) refreshSounds();
+}
+#endif
 
 juce::AudioProcessorEditor* KolvProcessor::createEditor() { return new KolvEditor (*this); }
 
