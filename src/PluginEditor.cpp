@@ -1035,6 +1035,7 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (&p), proc (p)
         juce::MessageManager::callAsync ([self] { if (self != nullptr) self->byggPanel(); });
     };
     addAndMakeVisible (sprakKnapp);
+    if (! KolvProcessor::isDemo) addChildComponent (licensRuta);
     setSize (1260, 820);
 }
 
@@ -1047,6 +1048,8 @@ void KolvEditor::byggPanel()
     sprak::oversattAllt (*panel);
     addAndMakeVisible (*panel);
     sprakKnapp.toFront (false);
+    licensRuta.texter();
+    licensRuta.toFront (false);
     sprakKnapp.repaint();
     if (getWidth() > 0) resized();
 }
@@ -1055,4 +1058,6 @@ void KolvEditor::resized()
 {
     if (panel != nullptr) panel->setBounds (getLocalBounds());
     sprakKnapp.setBounds (14 + 120 + 296, 14 + 8, 38, 14);
+    licensRuta.setBounds (getLocalBounds());
+    licensRuta.toFront (false);
 }

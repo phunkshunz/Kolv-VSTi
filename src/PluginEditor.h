@@ -5,6 +5,7 @@
 #include "About.h"
 #include "BanaPanel.h"
 #include "Sprak.h"
+#include "Licens.h"
 
 // Själva panelen. Byggs om när språket byts.
 class KolvPanel : public juce::Component, private juce::Timer
@@ -111,5 +112,6 @@ private:
     std::unique_ptr<KolvPanel> panel;
     sprak::Knapp sprakKnapp;
 
+    licens::Ruta licensRuta; // fullversionen: ber om nyckeln tills maskinen är upplåst
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KolvEditor)
 };

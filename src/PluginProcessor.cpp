@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "Licens.h"
 #include "PluginEditor.h"
 
 using namespace kolv;
@@ -143,6 +144,7 @@ KolvProcessor::KolvProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "KOLV", createLayout())
 {
+    if (! KolvProcessor::isDemo) licens::kontrollera(); // fullversionen: finns en giltig nyckel?
     auto get = [this] (const char* id) { return apvts.getRawParameterValue (id); };
     pSeed = get ("seed"); pStil = get ("stil"); pKaos = get ("kaos"); pFras = get ("fras"); pLangd = get ("langd");
     pEnergiAuto = get ("energiAuto"); pEnergi = get ("energi"); pSvang = get ("svang"); pPump = get ("pump");
@@ -344,6 +346,8 @@ void KolvProcessor::flushPending (juce::MidiBuffer& out, int numSamples, bool al
 
 void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
+    // Ingen giltig nyckel: tyst tills maskinen låses upp
+    if (! KolvProcessor::isDemo && ! licens::upplast().load (std::memory_order_relaxed)) { buffer.clear(); midi.clear(); return; }
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     juce::AudioProcessLoadMeasurer::ScopedTimer timer (load, numSamples);
