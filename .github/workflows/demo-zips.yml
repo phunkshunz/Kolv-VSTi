@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   zips:
-    runs-on: ubuntu-latest
+    runs-on: macos-15
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -23,6 +23,23 @@ jobs:
           github-token: ${{ github.token }}
           path: zips
           merge-multiple: true
+      # Mac-zippen är för stor för hemsidan: en per processor, under 100 MB var
+      - name: Dela Mac per processor
+        run: |
+          cd zips
+          ditto -x -k KOLV-DEMO-macOS.zip mac
+          for arch in arm64 x86_64; do
+            if [ $arch = arm64 ]; then name=AppleSilicon; else name=Intel; fi
+            rm -rf "$name" && mkdir "$name" && cp -R mac/KOLV-DEMO "$name/"
+            for b in KOLV-DEMO.vst3 KOLV-DEMO.component KOLV-DEMO.app; do
+              f="$name/KOLV-DEMO/$b/Contents/MacOS/KOLV-DEMO"
+              lipo "$f" -thin $arch -output "$f.thin" && mv "$f.thin" "$f"
+              codesign --force --deep --sign - "$name/KOLV-DEMO/$b"
+            done
+            (cd "$name" && ditto -c -k --keepParent KOLV-DEMO ../KOLV-DEMO-macOS-$name.zip)
+            rm -rf "$name"
+          done
+          rm -rf mac KOLV-DEMO-macOS.zip
       - name: Lägg på grenen demo-zips
         run: |
           cd zips && ls -la
