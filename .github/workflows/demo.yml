@@ -41,6 +41,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
+        retention-days: 3
           name: KOLV-DEMO-macOS
           path: dist/KOLV-DEMO-macOS.zip
 
@@ -67,6 +68,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
+        retention-days: 3
           name: KOLV-DEMO-Windows
           path: dist/KOLV-DEMO-Windows.zip
 
@@ -97,5 +99,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
+        retention-days: 3
           name: KOLV-DEMO-Linux
           path: dist/KOLV-DEMO-Linux.zip
