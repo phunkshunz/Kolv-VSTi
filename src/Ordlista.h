@@ -205,5 +205,12 @@ inline constexpr Par kOrdlista[] =
     { "Texturer", "Textures" },
     { "Röster", "Voices" },
     { "Smedja", "Forge" },
+    { "MULLER", "RUMBLE" },
+    { "TRYCK", "PRESSURE" },
+    { "MÖRKER", "DARKNESS" },
+    { "MÖRKERSTEGET", "DARK STAGE" },
+    { "Kicken genom ett mörkt betongrum, bara basen kvar och duckad av kicken: mullret under hård techno.", "The kick through a dark concrete room, only the bass left and ducked by the kick: the rumble under hard techno." },
+    { "Kicken klipps hårt, allt annat parallellkomprimeras och mättas, och mastern pressas. Mer = fläskigare och tätare.", "The kick is clipped hard, everything else is parallel-compressed and saturated, and the master is pushed. More = fatter and denser." },
+    { "Allt utom kicken tappar sin gnistrande diskant. Mörka hattar, mörk perc, inget glatt.", "Everything but the kick loses its sparkling top end. Dark hats, dark perc, nothing cheerful." },
 };
 } // namespace sprak

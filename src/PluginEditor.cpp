@@ -238,7 +238,15 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
     ekoTon.attach (s, "ekoTon", "TON");
     ekoNiv.attach (s, "ekoNiv", u8 ("NIVÅ"));
     kross.setAccent (sodium); skev.setAccent (cold);
-    for (auto* k : { &kross, &skev, &ekoFb, &ekoTon, &ekoNiv }) addChildComponent (*k);
+    // MÖRKERSTEGET: hård, mörk, fläskig master
+    muller.attach (s, "muller", "MULLER");
+    tryck.attach (s, "tryck", "TRYCK");
+    morker.attach (s, "morker", u8 ("MÖRKER"));
+    muller.setAccent (cold); tryck.setAccent (sodium); morker.setAccent (concrete);
+    muller.slider.setTooltip (u8 ("Kicken genom ett mörkt betongrum, bara basen kvar och duckad av kicken: mullret under hård techno."));
+    tryck.slider.setTooltip (u8 ("Kicken klipps hårt, allt annat parallellkomprimeras och mättas, och mastern pressas. Mer = fläskigare och tätare."));
+    morker.slider.setTooltip (u8 ("Allt utom kicken tappar sin gnistrande diskant. Mörka hattar, mörk perc, inget glatt."));
+    for (auto* k : { &kross, &skev, &ekoFb, &ekoTon, &ekoNiv, &muller, &tryck, &morker }) addChildComponent (*k);
     setupBox (ekoTid, s, "ekoTid"); ekoTidAtt = std::make_unique<BoxAtt> (s, "ekoTid", ekoTid);
     addChildComponent (ekoTid);
 
@@ -261,7 +269,7 @@ void KolvPanel::setupDemo()
 {
     std::vector<juce::Component*> l { &seed, &dice, &kitDice, &kit, &rot, &fras, &langd, &kanaler, &pump, &midiUt, &evighet, &stilVandring,
                                       &tonVandring, &learnBtn, &gillaBtn, &angraBtn, &exportBtn, &gnistaBtn, &banorDice,
-                                      &skev, &ekoFb, &ekoTon, &ekoNiv, &ekoTid };
+                                      &skev, &ekoFb, &ekoTon, &ekoNiv, &ekoTid, &muller, &tryck, &morker };
     for (int i = 0; i < kolv::kLanes; ++i)
     {
         l.push_back (&soundDice[(size_t) i]);
@@ -328,7 +336,7 @@ void KolvPanel::showTab (int t)
     spela.setVisible (d && proc.isStandalone());
     for (auto& bp : banaPanels) bp->setVisible (b);
     banorDice.setVisible (b);
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &kross, &skev, &ekoFb, &ekoTon, &ekoNiv, &ekoTid }) c->setVisible (st);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &kross, &skev, &ekoFb, &ekoTon, &ekoNiv, &ekoTid, &muller, &tryck, &morker }) c->setVisible (st);
     repaint();
 }
 
@@ -744,6 +752,8 @@ void KolvPanel::resized()
         auto tidCol = sc.removeFromLeft (120);
         ekoTid.setBounds (tidCol.withHeight (26).translated (0, 30));
         place (ekoFb); place (ekoTon); place (ekoNiv);
+        sc.removeFromLeft (40);
+        place (muller); place (tryck); place (morker);
         stokArea = c;
     }
 
@@ -829,6 +839,7 @@ void KolvPanel::paint (juce::Graphics& g)
         g.setColour (muted);
         g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
         g.drawText (u8 ("STÖK"), kross.getBounds().withY (stokArea.getY()).withHeight (10).withWidth (200), juce::Justification::centredLeft);
+        g.drawText (u8 ("MÖRKERSTEGET"), muller.getBounds().withY (stokArea.getY()).withHeight (10).withWidth (240), juce::Justification::centredLeft);
         g.drawText (u8 ("DUB-EKO"), ekoTid.getBounds().withY (stokArea.getY()).withHeight (10).withWidth (300), juce::Justification::centredLeft);
         g.drawText (sprak::tr ("TID"), ekoTid.getBounds().translated (0, -14).withHeight (12), juce::Justification::centredLeft);
     }

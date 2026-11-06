@@ -72,7 +72,7 @@ private:
     std::array<juce::TextButton, 3> tabBtn;
     std::vector<std::unique_ptr<BanaPanel>> banaPanels;
     juce::TextButton banorDice;
-    Knob kross, skev, ekoFb, ekoTon, ekoNiv;
+    Knob kross, skev, ekoFb, ekoTon, ekoNiv, muller, tryck, morker;
     juce::ComboBox ekoTid;
     std::unique_ptr<BoxAtt> ekoTidAtt;
     void showTab (int t);

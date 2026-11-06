@@ -126,6 +126,10 @@ public:
         ekoIn.assign ((size_t) maxBlock, 0.0f);
         pumpShape.assign ((size_t) maxBlock, 0.0f);
         skevL.assign ((size_t) (sr * 0.05) + 8, 0.0f); skevR.assign (skevL.size(), 0.0f);
+        {   // MULLER: fyra fördröjningar som matar varandra (ett mörkt betongrum, ~40-90 ms)
+            static const double ms[4] = { 41.3, 53.9, 67.1, 89.7 };
+            for (int k = 0; k < 4; ++k) { rumble[(size_t) k].assign ((size_t) (sr * ms[k] * 0.001) + 2, 0.0f); rumblePos[(size_t) k] = 0; }
+        }
         echo.prepare (sr);
         reset();
     }
@@ -179,6 +183,8 @@ public:
     float master = 0.8f;
     // STÖK
     float kross = 0.0f, skev = 0.0f;
+    // MÖRKERSTEGET: MULLER (kickrummet under allt), TRYCK (klipp, parallellkomp, mättning), MÖRKER (ingen gnistrande diskant)
+    float muller = 0.0f, tryck = 0.0f, morker = 0.0f;
     float ekoBeats = 0.75f, ekoFb = 0.55f, ekoTone = 0.45f, ekoLevel = 0.7f;
     const Banor* banor = nullptr;  // insatser per spår (filter, kross, hacka, eko-kast)
     // Effektplats per spår (en plugg i KOLVs rack). Anropas i audio-tråden, på plats.
@@ -265,14 +271,73 @@ public:
         if (skev > 0.001f) skevBus (n);
         echo.process (ekoIn.data(), busL.data(), busR.data(), n, beatSec * ekoBeats, ekoFb, ekoTone, ekoLevel);
 
-        // 6. pump, mättning
+        // 6. MÖRKERSTEGET, pump, mättning
+        const float fsr = (float) sr;
+        const float mkLp = 1.0f - std::exp (-6.2831853f * expo (20000.0f, 2200.0f, morker) / fsr);   // MÖRKER: bussens diskant
+        const float rbLp = 1.0f - std::exp (-6.2831853f * 900.0f / fsr), rbOut = 1.0f - std::exp (-6.2831853f * 150.0f / fsr);
+        const float rbHp = 1.0f - std::exp (-6.2831853f * 32.0f / fsr);
+        const float compAtk = 1.0f - std::exp (-1.0f / (0.0008f * fsr)), compRel = 1.0f - std::exp (-1.0f / (0.07f * fsr));
+        const float kickDrive = 1.0f + 3.0f * tryck, kickNorm = 1.0f / std::tanh (kickDrive);
         for (int i = 0; i < n; ++i)
         {
             const float duck = 1.0f - pump * 0.85f * pumpShape[(size_t) i];
-            float l = kickL[(size_t) i] + busL[(size_t) i] * duck;
-            float r = kickR[(size_t) i] + busR[(size_t) i] * duck;
-            l = std::tanh (l * master * 1.2f) * 0.9f;
-            r = std::tanh (r * master * 1.2f) * 0.9f;
+            float kl = kickL[(size_t) i], kr = kickR[(size_t) i];
+            float bl = busL[(size_t) i], br = busR[(size_t) i];
+
+            // MÖRKER: allt utom kicken tappar sin gnistrande topp (två poler, mjukt)
+            if (morker > 0.001f)
+            {
+                mk1L += (bl - mk1L) * mkLp; mk2L += (mk1L - mk2L) * mkLp;
+                mk1R += (br - mk1R) * mkLp; mk2R += (mk1R - mk2R) * mkLp;
+                bl = mk2L * (1.0f + 0.25f * morker); br = mk2R * (1.0f + 0.25f * morker);
+            }
+
+            // TRYCK: kicken klipps hårt och blir platt och tung; bussen parallellkomprimeras och mättas
+            if (tryck > 0.001f)
+            {
+                kl = std::tanh (kl * kickDrive) * kickNorm; kr = std::tanh (kr * kickDrive) * kickNorm;
+                const float lev = std::max (std::fabs (bl), std::fabs (br));
+                compEnv += (lev - compEnv) * (lev > compEnv ? compAtk : compRel);
+                const float th = 0.12f;
+                const float gr = compEnv > th ? th / compEnv : 1.0f;           // hård kompression (oändlig ratio över tröskeln)
+                const float par = tryck * 0.9f;
+                const float mk = 2.2f;                                          // makeup för den hårt komprimerade kopian
+                bl += (std::tanh (bl * gr * mk * 1.4f) * 0.8f - bl) * par * 0.6f + bl * gr * mk * par * 0.25f;
+                br += (std::tanh (br * gr * mk * 1.4f) * 0.8f - br) * par * 0.6f + br * gr * mk * par * 0.25f;
+                // osymmetrisk mättning: jämna övertoner, fläsk
+                const float a = 0.6f * tryck;
+                bl = bl + a * 0.15f * bl * bl - a * 0.15f * mkDc; br = br + a * 0.15f * br * br - a * 0.15f * mkDc;
+                mkDc += ((bl * bl + br * br) * 0.5f - mkDc) * 0.0005f;
+            }
+
+            float l = kl + bl * duck;
+            float r = kr + br * duck;
+
+            // MULLER: kicken genom det mörka rummet, bara basen kvar, duckad av kicken själv
+            if (muller > 0.001f)
+            {
+                const float in = (kickL[(size_t) i] + kickR[(size_t) i]) * 0.5f;
+                std::array<float, 4> o {};
+                for (int k = 0; k < 4; ++k) o[(size_t) k] = rumble[(size_t) k][(size_t) rumblePos[(size_t) k]];
+                const float h1 = o[0] + o[1], h2 = o[0] - o[1], h3 = o[2] + o[3], h4 = o[2] - o[3];
+                const std::array<float, 4> mx { (h1 + h3) * 0.5f, (h2 + h4) * 0.5f, (h1 - h3) * 0.5f, (h2 - h4) * 0.5f };
+                const float fb = 0.80f + 0.12f * muller;
+                for (int k = 0; k < 4; ++k)
+                {
+                    rbLpS[(size_t) k] += (mx[(size_t) k] - rbLpS[(size_t) k]) * rbLp;
+                    rumble[(size_t) k][(size_t) rumblePos[(size_t) k]] = std::tanh (in * 0.6f + rbLpS[(size_t) k] * fb);
+                    if (++rumblePos[(size_t) k] >= (int) rumble[(size_t) k].size()) rumblePos[(size_t) k] = 0;
+                }
+                float wet = (o[0] + o[1] + o[2] + o[3]) * 0.25f;
+                rb1 += (wet - rb1) * rbOut; rb2 += (rb1 - rb2) * rbOut;      // bara basen
+                rbHpS += (rb2 - rbHpS) * rbHp;                                 // och ingen DC-mull
+                const float sub = (rb2 - rbHpS) * (1.0f - 0.95f * pumpShape[(size_t) i]) * muller * 2.6f;
+                l += sub; r += sub;
+            }
+
+            const float drive = master * 1.2f * (1.0f + 0.6f * tryck);
+            l = std::tanh (l * drive) * 0.9f;
+            r = std::tanh (r * drive) * 0.9f;
             if (! std::isfinite (l)) l = 0.0f;
             if (! std::isfinite (r)) r = 0.0f;
             outL[i] = l; outR[i] = r;
@@ -287,6 +352,11 @@ private:
     std::array<std::vector<float>, kLanes> laneL, laneR;
     std::vector<float> kickL, kickR, busL, busR, ekoIn;
     std::vector<float> pumpShape;
+    // MÖRKERSTEGET
+    std::array<std::vector<float>, 4> rumble;
+    std::array<int, 4> rumblePos {};
+    std::array<float, 4> rbLpS {};
+    float rb1 = 0, rb2 = 0, rbHpS = 0, mk1L = 0, mk2L = 0, mk1R = 0, mk2R = 0, compEnv = 0, mkDc = 0;
     std::array<Svf, kLanes> insL, insR;
     struct Crush { float hl = 0, hr = 0, cnt = 0; };
     std::array<Crush, kLanes> crushHold {};

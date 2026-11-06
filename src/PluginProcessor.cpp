@@ -93,6 +93,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
     // STÖK
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "kross", 1 }, "KROSS", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "skev", 1 }, "SKEV", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    // MÖRKERSTEGET: hård, mörk, fläskig master. Standard: lite tryck och mörker, så KOLV låter som techno från start.
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "muller", 1 }, "MULLER", NormalisableRange<float> (0.0f, 1.0f), 0.3f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "tryck", 1 }, "TRYCK", NormalisableRange<float> (0.0f, 1.0f), 0.45f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "morker", 1 }, juce::String::fromUTF8 ("MÖRKER"), NormalisableRange<float> (0.0f, 1.0f), 0.35f, pct));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "ekoTid", 1 }, "EKO TID",
                                                    StringArray { "1/16", "1/8", "1/8T", "1/8.", "1/4", "1/4.", "5/16" }, 3));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "ekoFb", 1 }, String::fromUTF8 ("EKO ÅTERKOPPLING"), NormalisableRange<float> (0.0f, 1.0f), 0.55f, pct));
@@ -156,6 +160,7 @@ KolvProcessor::KolvProcessor()
         pLock[(size_t) i] = apvts.getRawParameterValue (laneId ("las", i));
         pEko[(size_t) i] = apvts.getRawParameterValue (laneId ("eko", i));
     }
+    pMuller = get ("muller"); pTryck = get ("tryck"); pMorker = get ("morker");
     pKross = get ("kross"); pSkev = get ("skev"); pEkoTid = get ("ekoTid"); pEkoFb = get ("ekoFb"); pEkoTon = get ("ekoTon"); pEkoNiv = get ("ekoNiv");
     for (int k = 0; k < kBanor; ++k)
     {
@@ -248,6 +253,7 @@ void KolvProcessor::readSettings()
     engines.ekoTone = pEkoTon->load();
     engines.ekoLevel = pEkoNiv->load();
     engines.kross = pKross->load();
+    engines.muller = pMuller->load(); engines.tryck = pTryck->load(); engines.morker = pMorker->load();
     engines.skev = pSkev->load();
     // BANOR
     for (int k = 0; k < kBanor; ++k)
