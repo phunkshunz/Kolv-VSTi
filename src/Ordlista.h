@@ -145,7 +145,7 @@ inline constexpr Par kOrdlista[] =
     { "DEMO · TECHNO-DIRIGENT · MASKINHALLEN", "DEMO · TECHNO CONDUCTOR · MASKINHALLEN" },
     { "Finns i fullversionen", "In the full version" },
     { "KÖP FULLVERSION", "BUY FULL VERSION" },
-    { "Lås upp allt i KOLV: €20, eller €10 med koden jim.paa", "Unlock everything in KOLV: €20, or €10 with code jim.paa" },
+    { "Lås upp allt i KOLV: €20, eller alla 13 maskiner för €89", "Unlock everything in KOLV: €20, or all 13 machines for €89" },
     { "Förra demo-låten", "Previous demo track" },
     { "Nästa demo-låt", "Next demo track" },
     { "DEMO: 5 låtar, byt med pilarna. Vrid på KAOS, ENERGI, SVÄNG, NIV, EKO och KROSS. Resten finns i fullversionen.", "DEMO: 5 tracks, switch with the arrows. Turn KAOS, ENERGI, SVÄNG, NIV, EKO and KROSS. The rest is in the full version." },

@@ -286,7 +286,7 @@ void KolvPanel::setupDemo()
     ideaBtn.setVisible (false);
     similarBtn.setVisible (false);
     buyBtn.setButtonText (u8 ("KÖP FULLVERSION"));
-    buyBtn.setTooltip (u8 ("Lås upp allt i KOLV: €20, eller €10 med koden jim.paa"));
+    buyBtn.setTooltip (u8 ("Lås upp allt i KOLV: €20, eller alla 13 maskiner för €89"));
     buyBtn.setColour (juce::TextButton::buttonColourId, sodium);
     buyBtn.setColour (juce::TextButton::textColourOffId, juce::Colours::black);
     buyBtn.onClick = [] { juce::URL ("https://payhip.com/b/byKko").launchInDefaultBrowser(); };
