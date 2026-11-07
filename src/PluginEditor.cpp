@@ -105,6 +105,10 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
     };
     bibMenuBtn.setTooltip (u8 ("Välj mapp, läs in igen, se vad KOLV hittade"));
     bibMenuBtn.onClick = [this] { libraryMenu(); };
+    setupBox (betoning, s, "betoning");
+    betoningAtt = std::make_unique<BoxAtt> (s, "betoning", betoning);
+    betoning.setTooltip (u8 ("BETONING: vilka sextondelar som trycks fram på hat, click och perc. VAR 3:E och VAR 5:E glider mot takten: polyrytmik."));
+    addAndMakeVisible (betoning);
     addAndMakeVisible (bibBtn);
     addAndMakeVisible (bibMenuBtn);
 
@@ -192,6 +196,11 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
         tk.setAccent (concrete);
         tk.slider.setTooltip (u8 ("Stäm spåret: ner till två oktaver under, upp till en över. Dubbelklick = noll."));
         addAndMakeVisible (tk);
+        auto& tt = tatKnob[(size_t) i];
+        tt.attach (s, "tat" + juce::String (i), juce::String::fromUTF8 ("TÄTHET"));
+        tt.setAccent (laneColour (i));
+        tt.slider.setTooltip (u8 ("TÄTHET: mitten = som dirigenten vill. Vänster tunnar ut (betonade slag blir kvar), höger fyller luckorna med spökslag."));
+        addAndMakeVisible (tt);
         auto& ek = ekoKnob[(size_t) i];
         ek.attach (s, "eko" + juce::String (i), "EKO");
         ek.setAccent (cold);
@@ -374,7 +383,8 @@ void KolvPanel::showTab (int t)
         tabBtn[(size_t) i].setColour (juce::TextButton::buttonColourId, i == tab ? sodiumDk : raised);
     const bool d = tab == 0, b = tab == 1, st = tab == 2;
     for (juce::Component* c : std::initializer_list<juce::Component*> { &seed, &kaos, &svaj, &energi, &svang, &pump, &volym, &dice, &stil, &fras, &langd, &rot, &kanaler, &kit,
-                                &kitDice, &energiAuto, &midiUt, &evighet, &stilVandring, &tonVandring, &learnBtn, &gillaBtn, &angraBtn, &exportBtn })
+                                &kitDice, &energiAuto, &midiUt, &evighet, &stilVandring, &tonVandring, &learnBtn, &gillaBtn, &angraBtn, &exportBtn,
+                                &bibBtn, &bibMenuBtn, &betoning })
         c->setVisible (d);
     tempo.setVisible (d && proc.isStandalone());
     spela.setVisible (d && proc.isStandalone());
@@ -841,6 +851,8 @@ void KolvPanel::resized()
         ekoKnob[(size_t) i].setBounds (row.removeFromRight (52).withSizeKeepingCentre (52, 46).translated (0, 1));
         row.removeFromRight (2);
         tonKnob[(size_t) i].setBounds (row.removeFromRight (52).withSizeKeepingCentre (52, 46).translated (0, 1));
+        row.removeFromRight (2);
+        tatKnob[(size_t) i].setBounds (row.removeFromRight (52).withSizeKeepingCentre (52, 46).translated (0, 1));
         row.removeFromRight (8);
         row.removeFromLeft (64);
         lockBtn[(size_t) i].setBounds (row.removeFromLeft (44).withSizeKeepingCentre (44, 22));
@@ -930,6 +942,8 @@ void KolvPanel::resized()
         line.removeFromRight (3);
         bibBtn.setBounds (line);
     }
+    toggles.removeFromTop (4);
+    betoning.setBounds (toggles.removeFromTop (28).reduced (0, 2));
 
     c.removeFromLeft (16);
     auto actions = c;

@@ -91,6 +91,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
         for (int i = 0; i < kNumKits; ++i) kits.add (String::fromUTF8 (kKits[i].name));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "kit", 1 }, "KIT", kits, 0));
     }
+    // BETONING: vilka sextondelar som trycks fram på hat, click och perc. Udda indelningar ger polyrytmik.
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "betoning", 1 }, "BETONING",
+        StringArray { "BETONING: AV", "BETONING: 1/4", "BETONING: OFFBEAT", "BETONING: VAR 3:E", "BETONING: VAR 5:E", "BETONING: 3+3+2", "BETONING: SISTA 16-DEL" }, 0));
     // DITT BIBLIOTEK: tomma spår tar ljud ur användarens egen mapp (om den har ljud för spåret)
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "egetBib", 1 }, "MITT BIBLIOTEK", false));
 
@@ -146,6 +149,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { laneId ("ton", i), 1 }, nm + " TON", NormalisableRange<float> (-24.0f, 12.0f, 0.1f), 0.0f,
                                                       AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return (v > 0.05f ? "+" : "") + String (v, 1) + " st"; })));
         l.add (std::make_unique<AudioParameterBool> (ParameterID { laneId ("las", i), 1 }, nm + String::fromUTF8 (" LÅS"), false));
+        // TÄTHET: 50 % = som dirigenten vill. Under: färre slag (betonade slag sparas). Över: spökslag i luckorna.
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { laneId ("tat", i), 1 }, nm + String::fromUTF8 (" TÄTHET"), NormalisableRange<float> (0.0f, 1.0f), 0.5f, pct));
         {
             StringArray lens { "AUTO" };
             for (int n = 3; n <= 32; ++n) lens.add (String (n));
@@ -156,7 +161,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
 }
 
 KolvProcessor::KolvProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)
+                                       .withOutput ("KICK", juce::AudioChannelSet::stereo(), false)
+                                       .withOutput ("HAT", juce::AudioChannelSet::stereo(), false)
+                                       .withOutput ("CLICK", juce::AudioChannelSet::stereo(), false)
+                                       .withOutput ("PERC", juce::AudioChannelSet::stereo(), false)
+                                       .withOutput ("BAS", juce::AudioChannelSet::stereo(), false)
+                                       .withOutput ("STAB", juce::AudioChannelSet::stereo(), false)),
       apvts (*this, nullptr, "KOLV", createLayout())
 {
     if (! KolvProcessor::isDemo) licens::kontrollera(); // fullversionen: finns en giltig nyckel?
@@ -169,6 +180,7 @@ KolvProcessor::KolvProcessor()
     {
         pLevel[(size_t) i] = apvts.getRawParameterValue (laneId ("lvl", i));
         pTon[(size_t) i] = apvts.getRawParameterValue (laneId ("ton", i));
+        pTat[(size_t) i] = apvts.getRawParameterValue (laneId ("tat", i));
         pLen[(size_t) i] = apvts.getRawParameterValue (laneId ("len", i));
         pLock[(size_t) i] = apvts.getRawParameterValue (laneId ("las", i));
         pEko[(size_t) i] = apvts.getRawParameterValue (laneId ("eko", i));
@@ -183,6 +195,7 @@ KolvProcessor::KolvProcessor()
     }
     pKit = get ("kit");
     pEgetBib = get ("egetBib");
+    pBetoning = get ("betoning");
     for (auto& ls : learned) ls.bind();
     refreshSounds();
    #if KOLV_DEMO
@@ -195,7 +208,14 @@ KolvProcessor::~KolvProcessor() { stopTimer(); }
 
 bool KolvProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-    return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+    if (layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo()) return false;
+    // EGNA UTGÅNGAR: varje spårbuss är stereo eller av
+    for (int b = 1; b < layouts.outputBuses.size(); ++b)
+    {
+        const auto& set = layouts.outputBuses.getReference (b);
+        if (! set.isDisabled() && set != juce::AudioChannelSet::stereo()) return false;
+    }
+    return true;
 }
 
 void KolvProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -418,8 +438,23 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
     if (std::abs (bpm - lastBpm) > 1.0e-3) { engines.setTempo (bpm); lastBpm = bpm; }
 
-    auto* outL = buffer.getWritePointer (0);
-    auto* outR = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
+    auto mainBuf = getBusBuffer (buffer, false, 0);
+    auto* outL = mainBuf.getWritePointer (0);
+    auto* outR = mainBuf.getNumChannels() > 1 ? mainBuf.getWritePointer (1) : nullptr;
+    // EGNA UTGÅNGAR: spår vars buss är påslagen i värden går ut där i stället för i mixen
+    float* dirL[kLanes] {};
+    float* dirR[kLanes] {};
+    for (int l = 0; l < kLanes; ++l)
+    {
+        engines.direct[(size_t) l] = false;
+        if (l + 1 >= getBusCount (false)) continue;
+        auto* bus = getBus (false, l + 1);
+        if (bus == nullptr || ! bus->isEnabled() || bus->getNumberOfChannels() < 2) continue;
+        auto bb = getBusBuffer (buffer, false, l + 1);
+        dirL[l] = bb.getWritePointer (0);
+        dirR[l] = bb.getWritePointer (1);
+        engines.direct[(size_t) l] = true;
+    }
     const float* extLp[kLanes];
     const float* extRp[kLanes];
 
@@ -438,6 +473,7 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
         // BANOR: räkna fram pulserna för det här blocket och låt dem röra mönstret
         banor.process (playing, tp.ppq, bpm, n);
+        count = applyFeel (count, tp, playing);
         count = applyBanor (count, n, bpm);
         float off[kLanes][kMacros] {};
         float macroAdj[kLanes][kMacros] {};
@@ -470,6 +506,12 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         engines.render (events, count, tmpL.data(), tmpR.data(), n, extLp, extRp);
         std::copy_n (tmpL.data(), n, outL + start);
         if (outR) std::copy_n (tmpR.data(), n, outR + start);
+        for (int l = 0; l < kLanes; ++l)
+            if (dirL[l] != nullptr)
+            {
+                std::copy_n (engines.laneOutL (l), n, dirL[l] + start);
+                std::copy_n (engines.laneOutR (l), n, dirR[l] + start);
+            }
     }
 
     // not-av som inträffar i detta block (räknas från blockets början)
@@ -481,6 +523,80 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     live.numPins.store (numPins, std::memory_order_relaxed);
     publishLiveView ((long) std::floor ((ppq + numSamples / sr * bpm / 60.0) * 4.0));
     live.cpu.store ((float) load.getLoadAsProportion(), std::memory_order_relaxed);
+}
+
+// TÄTHET och BETONING: tunnar ut, fyller i och trycker fram slag, efter dirigenten men före BANOR.
+// Allt avgörs av en hash på takt-steget, så samma ställe i låten låter likadant varje gång.
+int KolvProcessor::applyFeel (int count, const Transport& tp, bool playing)
+{
+    const double spb = tp.sampleRate * 60.0 / tp.bpm / 4.0;       // sampel per sextondel
+    const int beton = juce::roundToInt (pBetoning->load());
+    const uint64_t seed = seq.settings.seed;
+    auto stepAt = [&] (int offset) { return (long) std::floor (tp.ppq * 4.0 + offset / spb + 1.0e-6); };
+    auto stressed = [beton] (long st)
+    {
+        const int s16 = (int) (((st % 16) + 16) % 16);
+        switch (beton)
+        {
+            case 1: return s16 % 4 == 0;
+            case 2: return s16 % 4 == 2;
+            case 3: return (((st % 48) + 48) % 48) % 3 == 0;
+            case 4: return (((st % 80) + 80) % 80) % 5 == 0;
+            case 5: return s16 % 8 == 0 || s16 % 8 == 3 || s16 % 8 == 6;
+            case 6: return s16 % 4 == 3;
+            default: return false;
+        }
+    };
+    auto rnd = [seed] (long st, int lane, int salt) { return (float) (hashOf (seed * 977u + (uint64_t) salt, (uint64_t) st, (uint64_t) lane) % 10000u) / 10000.0f; };
+
+    int out = 0;
+    bool hit[kLanes][4] {};   // vilka sextondelar i chunken som redan har slag (en chunk är kortare än 4 steg)
+    const long firstStep = stepAt (0);
+    for (int i = 0; i < count; ++i)
+    {
+        auto e = events[i];
+        const long st = (long) std::floor (tp.ppq * 4.0 + e.offset / spb + 0.5);   // närmaste steg (sväng skjuter slagen)
+        lastHitStep[(size_t) e.lane] = st;
+        const float d = pTat[(size_t) e.lane]->load();
+        if (st - firstStep >= 0 && st - firstStep < 4) hit[e.lane][st - firstStep] = true;
+        if (d < 0.49f)
+        {
+            const bool anchor = (e.lane == Kick || e.lane == Bass) && ((st % 4) + 4) % 4 == 0;
+            const float drop = e.accent ? juce::jmax (0.0f, (0.25f - d) * 2.4f) : (0.5f - d) * 2.0f;
+            if (! anchor && rnd (st, e.lane, 1) < drop) continue;
+        }
+        if (beton > 0 && (e.lane == Hat || e.lane == Click || e.lane == Perc))
+        {
+            if (stressed (st)) { e.vel = juce::jmin (1.0f, e.vel * 1.3f + 0.08f); e.accent = true; }
+            else e.vel *= 0.72f;
+        }
+        events[out++] = e;
+    }
+    count = out;
+
+    // över 50 %: spökslag på tomma sextondelar (inte kick och bas: de är golvet)
+    if (playing)
+        for (int l : { (int) Hat, (int) Click, (int) Perc, (int) Stab })
+        {
+            const float d = pTat[(size_t) l]->load();
+            if (d < 0.51f || ! seq.now().active[l] || lastEv[(size_t) l].lane != l) continue;
+            if (firstStep - lastHitStep[(size_t) l] > 16) continue;   // spåret tiger just nu: inga spökslag
+            for (long st = firstStep; st <= stepAt (tp.numSamples - 1); ++st)
+            {
+                const int off = (int) std::ceil ((st / 4.0 - tp.ppq) * 4.0 * spb);
+                if (off < 0 || off >= tp.numSamples || st - firstStep >= 4 || hit[l][st - firstStep]) continue;
+                if (rnd (st, l, 2) >= (d - 0.5f) * 2.0f * (l == Stab ? 0.25f : 0.7f)) continue;
+                if (count >= kMaxEvents) break;
+                auto e = lastEv[(size_t) l];
+                e.offset = off;
+                e.vel = (0.28f + 0.3f * rnd (st, l, 3)) * (beton > 0 && stressed (st) ? 1.6f : 1.0f);
+                e.accent = false;
+                e.detune = 0.0f; e.decayMul = l == Hat ? 0.7f : 1.0f;
+                events[count++] = e;
+            }
+        }
+    std::stable_sort (events, events + count, [] (const Event& a, const Event& b) { return a.offset < b.offset; });
+    return count;
 }
 
 // BANOR som ändrar händelserna: Ton (transponerar), Stutter (upprepar senaste slaget snabbt)
@@ -1115,7 +1231,7 @@ namespace
 {
 juce::StringArray extraIdeaParams()
 {
-    juce::StringArray ids { "kross", "skev", "ekoTid", "ekoFb", "ekoTon", "ekoNiv" };
+    juce::StringArray ids { "kross", "skev", "ekoTid", "ekoFb", "ekoTon", "ekoNiv", "betoning", "egetBib" };
     for (int i = 0; i < kLanes; ++i) ids.add ("eko" + juce::String (i));
     const char* suf[8] = { "mal", "spar", "steg", "slag", "rot", "takt", "djup", "decay" };
     for (int k = 0; k < kBanor; ++k) for (auto* x : suf) ids.add ("b" + juce::String (k + 1) + x);
@@ -1343,6 +1459,7 @@ void KolvProcessor::captureDemoLocks()
                             "skev", "ekoTid", "ekoFb", "ekoTon", "ekoNiv" };
     const char* suf[8] = { "mal", "spar", "steg", "slag", "rot", "takt", "djup", "decay" };
     for (int k = 0; k < kBanor; ++k) for (auto* x : suf) ids.add ("b" + juce::String (k + 1) + x);
+    for (int l = 0; l < kLanes; ++l) ids.add ("tat" + juce::String (l));
     demoLocked.clear();
     for (const auto& id : ids)
         if (auto* v = apvts.getRawParameterValue (id))

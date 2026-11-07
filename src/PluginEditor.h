@@ -73,7 +73,9 @@ private:
     std::array<std::unique_ptr<BtnAtt>, kolv::kLanes> lockAtt;
     std::array<juce::ComboBox, kolv::kLanes> lenBox;
     std::array<std::unique_ptr<BoxAtt>, kolv::kLanes> lenAtt;
-    std::array<Knob, kolv::kLanes> levelKnob, ekoKnob, tonKnob;
+    std::array<Knob, kolv::kLanes> levelKnob, ekoKnob, tonKnob, tatKnob;
+    juce::ComboBox betoning;
+    std::unique_ptr<BoxAtt> betoningAtt;
 
     // flikar: 0 DIRIGENT, 1 BANOR, 2 STÖK
     int tab = 0;

@@ -182,6 +182,9 @@ public:
     std::array<float, kLanes> ekoSend {};  // 0..1 konstant sändning till ekot
     // Spår som spelas av en extern plugg (racket): inbyggd motor tystas, externt ljud läggs in i stället
     std::array<bool, kLanes> external {};
+    std::array<bool, kLanes> direct {};   // EGNA UTGÅNGAR: spåret går ut på en egen buss i stället för mixen
+    const float* laneOutL (int l) const noexcept { return laneL[(size_t) l].data(); }
+    const float* laneOutR (int l) const noexcept { return laneR[(size_t) l].data(); }
     float pump = 0.5f;     // 0..1 sidechain-djup
     float master = 0.8f;
     // STÖK
@@ -262,6 +265,13 @@ public:
         for (int l = 0; l < kLanes; ++l)
         {
             const float g = level[(size_t) l];
+            if (direct[(size_t) l])
+            {
+                float* dl = laneL[(size_t) l].data();
+                float* dr = laneR[(size_t) l].data();
+                for (int i = 0; i < n; ++i) { dl[i] *= g; dr[i] *= g; }
+                continue;
+            }
             float* L = l == Kick ? kickL.data() : busL.data();
             float* R = l == Kick ? kickR.data() : busR.data();
             const float* a = laneL[(size_t) l].data();
