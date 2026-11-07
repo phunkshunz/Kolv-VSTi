@@ -42,7 +42,7 @@ private:
     using BtnAtt = juce::AudioProcessorValueTreeState::ButtonAttachment;
     using BoxAtt = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
 
-    Knob seed, kaos, energi, svang, pump, volym, tempo;
+    Knob seed, kaos, svaj, energi, svang, pump, volym, tempo;
     DiceButton dice { sprak::trU ("Ny låt: slumpa seed") };
     juce::ComboBox stil, fras, langd, rot, kanaler, kit;
     std::unique_ptr<BoxAtt> stilAtt, frasAtt, langdAtt, rotAtt, kanalerAtt, kitAtt;

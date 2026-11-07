@@ -90,6 +90,7 @@ struct Settings
     int phraseBars = 8;      // en mutation per fras
     int songBars = 128;      // längd per båge
     float kaos = 0.35f;      // 0..1
+    float svaj = 0.0f;       // 0..1 tonsvaj per slag (SVAJ)
     bool energyAuto = true;
     float energyManual = 0.6f;
     bool eternity = true;    // nya bågar i stället för loop

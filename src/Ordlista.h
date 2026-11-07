@@ -212,5 +212,8 @@ inline constexpr Par kOrdlista[] =
     { "Kicken genom ett mörkt betongrum, bara basen kvar och duckad av kicken: mullret under hård techno.", "The kick through a dark concrete room, only the bass left and ducked by the kick: the rumble under hard techno." },
     { "Kicken klipps hårt, allt annat parallellkomprimeras och mättas, och mastern pressas. Mer = fläskigare och tätare.", "The kick is clipped hard, everything else is parallel-compressed and saturated, and the master is pushed. More = fatter and denser." },
     { "Allt utom kicken tappar sin gnistrande diskant. Mörka hattar, mörk perc, inget glatt.", "Everything but the kick loses its sparkling top end. Dark hats, dark perc, nothing cheerful." },
+    { "SVAJ", "SWAY" },
+    { "Perc, click och hats får egna toner ur en mörk skala, varje fras kan byta tonart, och allt vandrar sakta som ett band. 0 = rakt.", "Perc, click and hats get their own notes from a dark scale, each phrase can change key, and everything drifts slowly like tape. 0 = straight." },
+    { "Stäm spåret: ner till två oktaver under, upp till en över. Dubbelklick = noll.", "Tune the track: down two octaves, up one. Double-click = zero." },
 };
 } // namespace sprak

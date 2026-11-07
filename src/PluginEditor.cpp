@@ -47,6 +47,8 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
 
     seed.attach (s, "seed", "SEED");
     kaos.attach (s, "kaos", "KAOS");
+    svaj.attach (s, "svaj", "SVAJ");
+    svaj.slider.setTooltip (u8 ("Perc, click och hats får egna toner ur en mörk skala, varje fras kan byta tonart, och allt vandrar sakta som ett band. 0 = rakt."));
     energi.attach (s, "energi", "ENERGI");
     svang.attach (s, "svang", u8 ("SVÄNG"));
     pump.attach (s, "pump", "PUMP");
@@ -55,7 +57,8 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
     kaos.setAccent (sodium);
     energi.setAccent (cold);
     pump.setAccent (cold);
-    for (auto* k : { &seed, &kaos, &energi, &svang, &pump, &volym, &tempo }) addAndMakeVisible (*k);
+    for (auto* k : { &seed, &kaos, &svaj, &energi, &svang, &pump, &volym, &tempo }) addAndMakeVisible (*k);
+    svaj.setAccent (concrete);
 
     dice.onClick = [this]
     {
@@ -334,7 +337,7 @@ void KolvPanel::showTab (int t)
     for (int i = 0; i < 3; ++i)
         tabBtn[(size_t) i].setColour (juce::TextButton::buttonColourId, i == tab ? sodiumDk : raised);
     const bool d = tab == 0, b = tab == 1, st = tab == 2;
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &seed, &kaos, &energi, &svang, &pump, &volym, &dice, &stil, &fras, &langd, &rot, &kanaler, &kit,
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &seed, &kaos, &svaj, &energi, &svang, &pump, &volym, &dice, &stil, &fras, &langd, &rot, &kanaler, &kit,
                                 &kitDice, &energiAuto, &midiUt, &evighet, &stilVandring, &tonVandring, &learnBtn, &gillaBtn, &angraBtn, &exportBtn })
         c->setVisible (d);
     tempo.setVisible (d && proc.isStandalone());
@@ -765,7 +768,7 @@ void KolvPanel::resized()
     }
 
     const int kw = 80;
-    auto knobs = c.removeFromLeft (kw * (proc.isStandalone() ? 7 : 6));
+    auto knobs = c.removeFromLeft (kw * (proc.isStandalone() ? 8 : 7));
     auto knobRow = knobs.removeFromTop (110);
     auto place = [&] (Knob& k) { k.setBounds (knobRow.removeFromLeft (kw).reduced (4, 0)); };
     {
@@ -774,6 +777,7 @@ void KolvPanel::resized()
         dice.setBounds (seedCol.getRight() - 22, seedCol.getY(), 20, 20);
     }
     place (kaos);
+    place (svaj);
     {
         auto e = knobRow.removeFromLeft (kw);
         energi.setBounds (e.reduced (4, 0));

@@ -17,6 +17,7 @@ struct Event
     float vel = 1.0f;   // 0..1
     bool accent = false;
     int gate = 0;       // längd i sampel
+    float detune = 0.0f; // SVAJ: halvtoner för just det här slaget (sampelmotorn)
 };
 
 constexpr int kMaxEvents = 256;
@@ -100,6 +101,8 @@ public:
                     e.vel = std::clamp (velocityFor (l, s, st) * rv, 0.05f, 1.0f);
                     e.note = noteFor (l, s, st);
                     e.gate = (int) (gateSteps (l, s) / roll / stepsPerSample);
+                    e.detune = detuneFor (l, k, idx);
+                    if (l == Stab) e.note += stabShift (k);
                     out[n++] = e;
                 }
             }
@@ -144,6 +147,38 @@ private:
         if (slot.bar != bar)
             slot = cond.stateForBar (bar, settings);
         return slot;
+    }
+
+    // SVAJ: perc och click får toner ur en mörk skala, samma steg får samma ton genom hela frasen,
+    // och varje fras kan byta tonart. Hats svajar lite, allt vandrar långsamt som ett band.
+    float detuneFor (int l, long k, int idx) const noexcept
+    {
+        const float sv = std::clamp (settings.svaj, 0.0f, 1.0f);
+        if (sv <= 0.001f || l == Kick || l == Bass || l == Stab) return 0.0f;
+        static const float scale[8] = { 0.0f, -2.0f, -5.0f, -7.0f, 3.0f, -12.0f, 1.0f, -4.0f };   // moll med frygisk sekund
+        const long phrase = k / (16L * std::max (1, settings.phraseBars));
+        Rng r (hashOf ((uint64_t) settings.seed ^ 0x5A5Aull, (uint64_t) (phrase * 64 + idx), (uint64_t) l + 77));
+        float d = 0.0f;
+        if (l == Perc || l == Click)
+        {
+            if (r.chance (sv)) d = scale[r.range (0, l == Perc ? 7 : 4)];
+            Rng q (hashOf ((uint64_t) settings.seed ^ 0x7777ull, (uint64_t) phrase, (uint64_t) l));
+            if (q.chance (sv * 0.6f)) d += scale[q.range (0, 3)];
+        }
+        else if (l == Hat) d = r.bi() * 0.9f * sv;
+        static const double rate[kLanes] = { 0.0, 0.37, 0.23, 0.29, 0.0, 0.17 };
+        d += (float) (std::sin ((double) k / 16.0 * rate[l] * 6.283185307 + l * 1.7) * 0.3 * sv);
+        return d;
+    }
+
+    int stabShift (long k) const noexcept
+    {
+        const float sv = std::clamp (settings.svaj, 0.0f, 1.0f);
+        if (sv <= 0.001f) return 0;
+        const long phrase = k / (16L * std::max (1, settings.phraseBars));
+        Rng q (hashOf ((uint64_t) settings.seed ^ 0x9191ull, (uint64_t) phrase, 5));
+        static const int shift[5] = { 0, -2, -5, 3, -7 };
+        return q.chance (sv * 0.5f) ? shift[q.range (0, 4)] : 0;
     }
 
     float velocityFor (int l, const Step& s, const BarState& st) const noexcept

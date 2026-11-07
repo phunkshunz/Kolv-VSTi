@@ -170,12 +170,15 @@ public:
 
     void setPitchOffset (int lane, float semis) noexcept
     {
+        basePitch[(size_t) lane] = semis;
         engines[(size_t) lane]->setPitchOffset (semis);
         samplers[(size_t) lane]->setPitchOffset (semis);
         acids[(size_t) lane]->setPitchOffset (semis);
     }
 
     std::array<float, kLanes> level {};
+    std::array<float, kLanes> basePitch {};
+    std::array<bool, kLanes> detuned {};
     std::array<float, kLanes> ekoSend {};  // 0..1 konstant sändning till ekot
     // Spår som spelas av en extern plugg (racket): inbyggd motor tystas, externt ljud läggs in i stället
     std::array<bool, kLanes> external {};
@@ -210,7 +213,15 @@ public:
             while (e < numEvents && ev[e].offset <= pos)
             {
                 const auto& x = ev[e++];
-                if (! external[(size_t) x.lane]) active (x.lane)->trigger (x.note, x.vel, x.accent, x.gate);
+                if (! external[(size_t) x.lane])
+                {
+                    if (x.detune != 0.0f || detuned[(size_t) x.lane])
+                    {
+                        active (x.lane)->setPitchOffset (basePitch[(size_t) x.lane] + x.detune);
+                        detuned[(size_t) x.lane] = x.detune != 0.0f;
+                    }
+                    active (x.lane)->trigger (x.note, x.vel, x.accent, x.gate);
+                }
                 if (x.lane == Kick) pumpTrigger = true;
             }
             const int next = e < numEvents ? std::min (n, std::max (pos + 1, ev[e].offset)) : n;

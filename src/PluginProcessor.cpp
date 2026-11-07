@@ -67,6 +67,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
     stilar.add (String::fromUTF8 ("LÄRD (MIDI)"));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "stil", 1 }, "STIL", stilar, 0));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "kaos", 1 }, "KAOS", NormalisableRange<float> (0.0f, 1.0f), 0.35f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "svaj", 1 }, "SVAJ", NormalisableRange<float> (0.0f, 1.0f), 0.3f, pct));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "fras", 1 }, "FRAS", kFras, 1));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "langd", 1 }, String::fromUTF8 ("LÄNGD"), kLangd, 1));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "energiAuto", 1 }, "ENERGI AUTO", true));
@@ -152,7 +153,7 @@ KolvProcessor::KolvProcessor()
 {
     if (! KolvProcessor::isDemo) licens::kontrollera(); // fullversionen: finns en giltig nyckel?
     auto get = [this] (const char* id) { return apvts.getRawParameterValue (id); };
-    pSeed = get ("seed"); pStil = get ("stil"); pKaos = get ("kaos"); pFras = get ("fras"); pLangd = get ("langd");
+    pSeed = get ("seed"); pStil = get ("stil"); pKaos = get ("kaos"); pSvaj = get ("svaj"); pFras = get ("fras"); pLangd = get ("langd");
     pEnergiAuto = get ("energiAuto"); pEnergi = get ("energi"); pSvang = get ("svang"); pPump = get ("pump");
     pRot = get ("rot"); pVolym = get ("volym"); pTempo = get ("tempo"); pSpela = get ("spela"); pMidiUt = get ("midiUt");
     pKanaler = get ("kanaler"); pEvighet = get ("evighet"); pStilVandring = get ("stilVandring"); pTonVandring = get ("tonVandring");
@@ -211,6 +212,7 @@ Settings KolvProcessor::buildSettings()
     s.seed = (uint32_t) juce::jlimit (1, 9999, (int) pSeed->load());
     s.style = juce::jlimit (0, kNumStyles + 1, (int) pStil->load()) - 1; // 0 = AUTO, sista = LÄRD
     s.kaos = pKaos->load();
+    s.svaj = pSvaj->load();
     s.phraseBars = kFrasVal[juce::jlimit (0, 3, (int) pFras->load())];
     s.songBars = kLangdVal[juce::jlimit (0, 4, (int) pLangd->load())];
     s.energyAuto = pEnergiAuto->load() > 0.5f;

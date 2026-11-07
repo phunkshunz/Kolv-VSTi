@@ -159,7 +159,7 @@ private:
     int numPending = 0;
 
     // parametrar (cachade pekare)
-    std::atomic<float>* pSeed {}; std::atomic<float>* pStil {}; std::atomic<float>* pKaos {}; std::atomic<float>* pFras {};
+    std::atomic<float>* pSeed {}; std::atomic<float>* pStil {}; std::atomic<float>* pSvaj {}; std::atomic<float>* pKaos {}; std::atomic<float>* pFras {};
     std::atomic<float>* pLangd {}; std::atomic<float>* pEnergiAuto {}; std::atomic<float>* pEnergi {};
     std::atomic<float>* pSvang {}; std::atomic<float>* pPump {}; std::atomic<float>* pRot {};
     std::atomic<float>* pVolym {}; std::atomic<float>* pTempo {}; std::atomic<float>* pSpela {};
