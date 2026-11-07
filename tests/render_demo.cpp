@@ -73,7 +73,7 @@ int main (int argc, char** argv)
             const int n = strLen (st.pattern[l]);
             if ((l == Kick || l == Bass || l == Stab) && n != 16) ok = false;
             if (n < 3 || n > kMaxSteps) ok = false;
-            for (int i = 0; i < n; ++i) if (! std::strchr (".xXgOlo357b", st.pattern[l][i])) ok = false;
+            for (int i = 0; i < n; ++i) if (! std::strchr (".xXgOlo357brRT", st.pattern[l][i])) ok = false;
             const int sl = strLen (st.slots[l]);
             if (sl != 0 && sl != 16) ok = false;
             if (l == Bass) for (int i = 0; i < 16; i += 4) if (st.pattern[l][i] != '.' || (sl && st.slots[l][i] == 'x')) ok = false;
