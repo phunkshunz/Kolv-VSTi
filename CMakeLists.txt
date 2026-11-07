@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(KOLV VERSION 1.4.0)
+project(KOLV VERSION 1.5.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,14 +8,18 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Windows: bygg in C++-runtime i pluginet, så att köparen inte behöver installera något extra
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-# JUCE hämtas automatiskt vid bygget
-include(FetchContent)
-FetchContent_Declare(
-    JUCE
-    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-    GIT_TAG 8.0.4
-    GIT_SHALLOW ON)
-FetchContent_MakeAvailable(JUCE)
+# JUCE hämtas automatiskt vid bygget (eller från JUCE_DIR om den finns lokalt)
+if(DEFINED JUCE_DIR AND EXISTS "${JUCE_DIR}/CMakeLists.txt")
+    add_subdirectory(${JUCE_DIR} juce)
+else()
+    include(FetchContent)
+    FetchContent_Declare(
+        JUCE
+        GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+        GIT_TAG 8.0.4
+        GIT_SHALLOW ON)
+    FetchContent_MakeAvailable(JUCE)
+endif()
 
 # Format kan begränsas vid testbyggen, t.ex. -DKOLV_FORMATS=VST3
 set(KOLV_FORMATS "VST3;AU;Standalone" CACHE STRING "Pluginformat att bygga")
@@ -97,5 +101,24 @@ target_link_libraries(Kolv
 if(MSVC)
     if(TARGET Kolv)
         target_compile_options(Kolv PRIVATE /utf-8 /bigobj)
+    endif()
+endif()
+
+# Testverktyg: cmake -B build -DKOLV_TESTS=ON (panelbild utan fönster)
+option(KOLV_TESTS "Bygg testverktygen" OFF)
+if(KOLV_TESTS)
+    juce_add_console_app(KolvSnapshot PRODUCT_NAME "KolvSnapshot")
+    target_sources(KolvSnapshot PRIVATE tests/gui_snapshot.cpp src/PluginProcessor.cpp src/PluginEditor.cpp src/SampleLib.cpp)
+    target_include_directories(KolvSnapshot PRIVATE src)
+    target_compile_definitions(KolvSnapshot PRIVATE JUCE_ALSA=0 JUCE_JACK=0 JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+        JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Name="KOLV" JucePlugin_IsSynth=1 KOLV_TEST_UNLOCKED=1
+        $<$<BOOL:${KOLV_DEMO}>:KOLV_DEMO=1>)
+    option(KOLV_MINIMAL_LINUX "Lokalt bygge utan X-tillägg" OFF)
+    if(KOLV_MINIMAL_LINUX)
+        target_compile_definitions(KolvSnapshot PRIVATE JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XRENDER=0 JUCE_USE_XSHM=0)
+    endif()
+    target_link_libraries(KolvSnapshot PRIVATE KolvData juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
+    if(MSVC)
+        target_compile_options(KolvSnapshot PRIVATE /utf-8 /bigobj)
     endif()
 endif()

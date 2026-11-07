@@ -39,6 +39,17 @@ public:
     int rootNote = 43;   // G1
     float swing = 0.0f;  // 0..1 → upp till 0.25 steg sent på udda 16-delar (plus stilens egen swing)
 
+    // GROOVE (GLAPP + TOMRUM): mikrotiming och tomrum. Allt noll = exakt som KOLV 1.4.
+    struct Groove
+    {
+        float dragMs[kLanes] {};   // GLAPP DRAG per spår: -15 (före) .. +40 ms (efter)
+        float luft = 0.0f;         // TOMRUM LUFT: tar bort slag men behåller ankarna (0..1)
+        float otakt = 0.0f;        // PERFEKT OTAKT: varje position får en egen fast förskjutning, samma varje takt (0..1)
+        float troghet = 0.0f;      // GLAPP TRÖGHET: slag efter slag på samma spår kommer allt senare (0..1)
+        float bana = 0.0f;         // GLAPP BANA: timingen kretsar långsamt över 8 takter (0..1)
+        bool active() const noexcept { if (luft > 0 || otakt > 0 || troghet > 0 || bana > 0) return true; for (float d : dragMs) if (d != 0) return true; return false; }
+    } groove;
+
     // Fyller events (sorterade på offset). Returnerar antal.
     int process (const Transport& tp, Event* out) noexcept
     {
@@ -59,9 +70,11 @@ public:
         wasPlaying = true;
 
         // Kandidatsteg: allt som kan landa i [p0, p1) efter senförskjutning (max 0.45 + 0.25 + stabdrift)
-        constexpr double maxLate = 1.0;
+        constexpr double maxLate = 1.6;    // stil + sväng + GROOVE kan skjuta ett slag nästan ett steg sent
+        constexpr double maxEarly = 0.4;   // GROOVE DRAG kan lägga ett slag före rutnätet
         const long k0 = (long) std::floor (p0 - maxLate);
-        const long k1 = (long) std::floor (p1);
+        const long k1 = (long) std::floor (p1 + maxEarly);
+        const double stepsPerMs = tp.bpm / 60.0 * 4.0 / 1000.0;
 
         for (long k = std::max (0L, k0); k <= k1; ++k)
         {
@@ -116,15 +129,40 @@ public:
                     if (! r.chance (s.prob)) continue;
                 }
 
+                // TOMRUM LUFT: tunnar ut, men aldrig kicken, accenter eller taktslagen (ankarna)
+                if (groove.luft > 0.0f && l != Kick && ! s.accent)
+                {
+                    const bool anchor = (inBar % 4) == 0 || (l == Bass && inBar == g.length / 4);
+                    const float weight = anchor ? 0.15f : (s.vel < 70 ? 1.0f : 0.6f);
+                    Rng r (hashOf (settings.seed, (uint64_t) k, (uint64_t) l + 4242));
+                    if (r.chance (groove.luft * 0.7f * weight)) continue;
+                }
+
                 double late = s.micro;
                 if ((k & 1) == 1 && l != Kick) late += 0.25 * std::min (1.0f, swing + settings.styleRef (st.style).swing + st.swingMod);
                 if (l == Stab) late += st.stabDrift;
+                if (groove.active())
+                {
+                    double ms = groove.dragMs[l];
+                    if (l != Kick)
+                    {
+                        // PERFEKT OTAKT: samma lilla fel på samma plats varje takt (+-10 ms), som en noga inspelad människa
+                        const uint64_t h = hashOf (settings.seed ^ 0x0711u, (uint64_t) inBar, (uint64_t) l);
+                        ms += groove.otakt * 10.0 * (((double) (h & 0xffff) / 65535.0) * 2.0 - 1.0);
+                        // TRÖGHET: föregående steg på spåret spelade -> det här kommer senare
+                        if (g.steps[(idx + g.length - 1) % g.length].on) ms += groove.troghet * 9.0;
+                        // BANA: långsam cirkel över 8 takter, olika fas per spår
+                        ms += groove.bana * 7.0 * std::sin (6.2831853 * ((double) k / 128.0) + l * 1.1);
+                    }
+                    late += ms * stepsPerMs;
+                }
+                late = std::clamp (late, -maxEarly, maxLate - 0.05);
 
                 // en rulle delar steget i 2–4 slag; varje slag lite svagare, sista lite starkare igen
                 const int roll = std::clamp ((int) s.roll, 1, 4);
                 for (int j = 0; j < roll; ++j)
                 {
-                    const double t = (double) k + late + (double) j / roll * (1.0 - std::min (0.5, late));
+                    const double t = (double) k + late + (double) j / roll * (1.0 - std::clamp (late, 0.0, 0.5));
                     if (t < p0 || t >= p1) continue;
                     if (n >= kMaxEvents) return n;
 

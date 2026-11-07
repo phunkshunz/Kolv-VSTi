@@ -76,6 +76,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "energi", 1 }, "ENERGI", NormalisableRange<float> (0.0f, 1.0f), 0.6f, pct));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "svang", 1 }, String::fromUTF8 ("SVÄNG"), NormalisableRange<float> (0.0f, 1.0f), 0.15f, pct));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "pump", 1 }, "PUMP", NormalisableRange<float> (0.0f, 1.0f), 0.55f, pct));
+    // GROOVE (GLAPP + TOMRUM). Allt noll = som KOLV 1.4.
+    {
+        const char* ln[kolv::kLanes] = { "KICK", "HAT", "CLICK", "PERC", "BAS", "STAB" };
+        auto ms = AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return (v > 0 ? "+" : "") + String (v, 1) + " ms"; });
+        for (int i = 0; i < kolv::kLanes; ++i)
+            l.add (std::make_unique<AudioParameterFloat> (ParameterID { "drag" + String (i), 1 }, "DRAG " + String (ln[i]), NormalisableRange<float> (-15.0f, 40.0f, 0.1f), 0.0f, ms));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "luft", 1 }, "LUFT", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "otakt", 1 }, "OTAKT", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "troghet", 1 }, String::fromUTF8 ("TRÖGHET"), NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { "bana", 1 }, "BANA", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    }
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "rot", 1 }, "ROT", kRot, 7));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "volym", 1 }, "VOLYM", NormalisableRange<float> (0.0f, 1.0f), 0.75f, pct));
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "tempo", 1 }, "TEMPO", NormalisableRange<float> (80.0f, 160.0f, 0.1f), 126.0f,
@@ -171,7 +182,11 @@ KolvProcessor::KolvProcessor()
                                        .withOutput ("STAB", juce::AudioChannelSet::stereo(), false)),
       apvts (*this, nullptr, "KOLV", createLayout())
 {
+   #if KOLV_TEST_UNLOCKED
+    licens::upplast().store (true);   // bara testverktygen
+   #else
     if (! KolvProcessor::isDemo) licens::kontrollera(); // fullversionen: finns en giltig nyckel?
+   #endif
     auto get = [this] (const char* id) { return apvts.getRawParameterValue (id); };
     pSeed = get ("seed"); pStil = get ("stil"); pKaos = get ("kaos"); pSvaj = get ("svaj"); pFras = get ("fras"); pLangd = get ("langd");
     pEnergiAuto = get ("energiAuto"); pEnergi = get ("energi"); pSvang = get ("svang"); pPump = get ("pump");
@@ -272,6 +287,7 @@ void KolvProcessor::readSettings()
     settingsInit = true;
     seq.settings = s;
     seq.swing = pSvang->load();
+    readGroove (seq.groove);
 
     const int rootParam = juce::jlimit (0, 11, (int) pRot->load());
     if (rootParam != lastRootParam) { heldRoot = -1; lastRootParam = rootParam; }
@@ -798,6 +814,7 @@ juce::String KolvProcessor::exportMidi (const juce::File& file, int bars)
     auto offline = std::make_unique<Sequencer>();
     offline->settings = s;
     offline->swing = pSvang->load();
+    readGroove (offline->groove);
     offline->rootNote = 36 + juce::jlimit (0, 11, (int) pRot->load());
 
     const double bpm = live.bpm.load();
@@ -1581,3 +1598,38 @@ void KolvProcessor::enforceDemo()
 juce::AudioProcessorEditor* KolvProcessor::createEditor() { return new KolvEditor (*this); }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new KolvProcessor(); }
+
+// ---- GROOVE (GLAPP + TOMRUM)
+void KolvProcessor::readGroove (kolv::Sequencer::Groove& g)
+{
+    if (pLuft == nullptr)   // första gången (ljudtråden ska inte bygga strängar varje block)
+    {
+        for (int i = 0; i < kolv::kLanes; ++i) pDrag[(size_t) i] = apvts.getRawParameterValue ("drag" + juce::String (i));
+        pOtakt = apvts.getRawParameterValue ("otakt"); pTroghet = apvts.getRawParameterValue ("troghet"); pGrBana = apvts.getRawParameterValue ("bana");
+        pLuft = apvts.getRawParameterValue ("luft");
+    }
+    for (int i = 0; i < kolv::kLanes; ++i) g.dragMs[i] = pDrag[(size_t) i]->load();
+    g.luft = pLuft->load(); g.otakt = pOtakt->load(); g.troghet = pTroghet->load(); g.bana = pGrBana->load();
+}
+
+// sex färdiga gung: { drag KICK, HAT, CLICK, PERC, BAS, STAB, luft, otakt, tröghet, bana }
+const std::vector<KolvProcessor::Gung>& KolvProcessor::gungMallar()
+{
+    static const std::vector<Gung> g = {
+        { "RAK",            "Rakt i rutnätet, som KOLV alltid lät",            { 0, 0, 0, 0, 0, 0 },        0.00f, 0.00f, 0.00f, 0.00f },
+        { "KÖLNSKOLAN",     "Luft och små fel: hats sent, click före",         { 0, 8, -4, 5, 3, 10 },      0.40f, 0.55f, 0.15f, 0.10f },
+        { "MIKROFUNK",      "Basen hänger efter, perc kliver före",            { 0, 4, 2, -6, 12, 6 },      0.15f, 0.30f, 0.50f, 0.20f },
+        { "PERFEKT OTAKT",  "Samma fel på samma plats varje takt",             { 0, 3, -2, 2, 0, 4 },       0.10f, 1.00f, 0.00f, 0.00f },
+        { "DRAGSPEL",       "Allt släpar, som en sampler med tung hand",       { 0, 14, 10, 12, 16, 20 },   0.05f, 0.20f, 0.60f, 0.30f },
+        { "STUDIODUB",      "Mycket tomrum, timingen kretsar långsamt",        { 0, 6, 0, 8, 4, 18 },       0.60f, 0.40f, 0.20f, 0.70f },
+    };
+    return g;
+}
+
+void KolvProcessor::applyGung (int index)
+{
+    const auto& m = gungMallar();
+    const auto& g = m[(size_t) juce::jlimit (0, (int) m.size() - 1, index)];
+    for (int i = 0; i < kolv::kLanes; ++i) setParam (("drag" + juce::String (i)).toRawUTF8(), g.drag[i]);
+    setParam ("luft", g.luft); setParam ("otakt", g.otakt); setParam ("troghet", g.troghet); setParam ("bana", g.bana);
+}

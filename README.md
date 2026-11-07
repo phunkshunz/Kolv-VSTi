@@ -6,6 +6,8 @@ VST3 och AU för macOS, VST3 för Windows. Syskon till [BETONG](https://github.c
 
 > **Version 1.0 — BETONGS ljud inbyggda.** KOLV låter bra direkt: alla 235 ljud och 44 kit från [BETONG](https://github.com/phunkshunz/Betong-VSTi) ligger i pluginet, och kitet väljs efter stilen. **NY IDÉ** ger en helt ny låt med ett klick, **◀ ▶** bläddrar bland idéerna. Plus allt från 0.9: EVIGHET, 16 stilar, LÄR, racket, GILLA/ÅNGRA och MIDI-export.
 
+> **Version 1.5 — GROOVE (GLAPP + TOMRUM inbyggda).** Ny flik **GROOVE**: **DRAG** per spår (−15 till +40 ms, före eller efter rutnätet), **TRÖGHET** (slag efter slag kommer allt senare), **BANA** (timingen kretsar över åtta takter), **LUFT** (tomrum: tar bort slag men behåller kicken och taktslagen) och **PERFEKT OTAKT** (samma lilla fel på samma plats varje takt). Sex färdiga **GUNG**: RAK, KÖLNSKOLAN, MIKROFUNK, PERFEKT OTAKT, DRAGSPEL och STUDIODUB. Allt på noll = exakt som 1.4 (testat slag för slag).
+
 ## Ladda ner
 
 - Mac: https://github.com/phunkshunz/Kolv-VSTi/releases/latest/download/KOLV-macOS.zip

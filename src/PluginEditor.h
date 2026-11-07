@@ -80,9 +80,13 @@ private:
     juce::ComboBox betoning;
     std::unique_ptr<BoxAtt> betoningAtt;
 
-    // flikar: 0 DIRIGENT, 1 BANOR, 2 STÖK
+    // flikar: 0 DIRIGENT, 1 BANOR, 2 STÖK, 3 GROOVE (GLAPP + TOMRUM)
     int tab = 0;
-    std::array<juce::TextButton, 3> tabBtn;
+    std::array<juce::TextButton, 4> tabBtn;
+    Knob luft, otakt, troghet, bana;
+    std::array<Knob, kolv::kLanes> drag;
+    juce::ComboBox gungBox;
+    juce::Rectangle<int> grooveArea;
     std::vector<std::unique_ptr<BanaPanel>> banaPanels;
     juce::TextButton banorDice;
     Knob kross, skev, ekoFb, ekoTon, ekoNiv, muller, tryck, morker;

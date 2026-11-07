@@ -280,8 +280,8 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
     }
 
     // ---- flikar ----
-    const char* tabNames[3] = { "DIRIGENT", "BANOR", "STÖK" };
-    for (int t = 0; t < 3; ++t)
+    const char* tabNames[4] = { "DIRIGENT", "BANOR", "STÖK", "GROOVE" };
+    for (int t = 0; t < 4; ++t)
     {
         auto& b = tabBtn[(size_t) t];
         b.setButtonText (u8 (tabNames[t]));
@@ -300,6 +300,37 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
     banorDice.setTooltip (u8 ("Nya banor efter receptet: 3–5 igång, olika mål, spår och takter."));
     banorDice.onClick = [this] { setStatus (proc.randomizeBanor()); };
     addChildComponent (banorDice);
+
+    // GROOVE: GLAPP (mikrotiming per spår) + TOMRUM (luft och perfekt otakt)
+    luft.attach (s, "luft", "LUFT"); otakt.attach (s, "otakt", "OTAKT"); troghet.attach (s, "troghet", u8 ("TRÖGHET")); bana.attach (s, "bana", "BANA");
+    luft.setAccent (cold); otakt.setAccent (sodium); troghet.setAccent (sodium); bana.setAccent (cold);
+    luft.slider.setTooltip (u8 ("TOMRUM: tar bort slag men behåller kicken, accenterna och taktslagen. Groovet byggs av det som saknas."));
+    otakt.slider.setTooltip (u8 ("PERFEKT OTAKT: varje plats i takten får ett eget litet fel, samma varje takt. Som en noga inspelad människa."));
+    troghet.slider.setTooltip (u8 ("GLAPP TRÖGHET: slag efter slag på samma spår kommer allt senare, som en tung hand."));
+    bana.slider.setTooltip (u8 ("GLAPP BANA: timingen kretsar långsamt över åtta takter, olika för varje spår."));
+    {
+        const char* ln[kolv::kLanes] = { "KICK", "HAT", "CLICK", "PERC", "BAS", "STAB" };
+        for (int i = 0; i < kolv::kLanes; ++i)
+        {
+            drag[(size_t) i].attach (s, "drag" + juce::String (i), u8 (ln[i]));
+            drag[(size_t) i].setAccent (i == 0 ? concrete : sodium);
+            drag[(size_t) i].slider.setTooltip (u8 ("DRAG: flytta spåret före (minus) eller efter (plus) rutnätet, i millisekunder."));
+            addChildComponent (drag[(size_t) i]);
+        }
+        for (auto* k : { &luft, &otakt, &troghet, &bana }) addChildComponent (*k);
+        juce::StringArray names; for (auto& g : KolvProcessor::gungMallar()) names.add (u8 (g.name));
+        gungBox.addItemList (names, 1);
+        gungBox.setTextWhenNothingSelected (u8 ("GUNG ..."));
+        gungBox.setTooltip (u8 ("Färdiga gung: ställer in DRAG, LUFT, OTAKT, TRÖGHET och BANA på en gång."));
+        gungBox.onChange = [this]
+        {
+            const int i = gungBox.getSelectedItemIndex();
+            if (i < 0) return;
+            proc.applyGung (i);
+            setStatus (u8 ("GUNG: ") + u8 (KolvProcessor::gungMallar()[(size_t) i].name) + " · " + u8 (KolvProcessor::gungMallar()[(size_t) i].info));
+        };
+        addChildComponent (gungBox);
+    }
 
     kross.attach (s, "kross", "KROSS");
     skev.attach (s, "skev", "SKEV");
@@ -398,8 +429,8 @@ void KolvPanel::paintOverChildren (juce::Graphics& g)
 
 void KolvPanel::showTab (int t)
 {
-    tab = juce::jlimit (0, 2, t);
-    for (int i = 0; i < 3; ++i)
+    tab = juce::jlimit (0, 3, t);
+    for (int i = 0; i < 4; ++i)
         tabBtn[(size_t) i].setColour (juce::TextButton::buttonColourId, i == tab ? sodiumDk : raised);
     const bool d = tab == 0, b = tab == 1, st = tab == 2;
     for (juce::Component* c : std::initializer_list<juce::Component*> { &seed, &kaos, &svaj, &energi, &svang, &pump, &volym, &dice, &stil, &fras, &langd, &rot, &kanaler, &kit,
@@ -411,6 +442,9 @@ void KolvPanel::showTab (int t)
     for (auto& bp : banaPanels) bp->setVisible (b);
     banorDice.setVisible (b);
     for (juce::Component* c : std::initializer_list<juce::Component*> { &kross, &skev, &ekoFb, &ekoTon, &ekoNiv, &ekoTid, &muller, &tryck, &morker }) c->setVisible (st);
+    const bool gr = tab == 3;
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &luft, &otakt, &troghet, &bana, &gungBox }) c->setVisible (gr);
+    for (auto& k : drag) k.setVisible (gr);
     repaint();
 }
 
@@ -1044,6 +1078,19 @@ void KolvPanel::resized()
         place (muller); place (tryck); place (morker);
         stokArea = c;
     }
+    {
+        auto gc = c.withTrimmedTop (26);
+        grooveArea = c;
+        auto place = [&] (juce::Component& k) { k.setBounds (gc.removeFromLeft (86).withHeight (110)); };
+        auto col = gc.removeFromLeft (150);
+        gungBox.setBounds (col.withHeight (26).translated (0, 30));
+        gc.removeFromLeft (20);
+        place (luft); place (otakt);
+        gc.removeFromLeft (30);
+        place (troghet); place (bana);
+        gc.removeFromLeft (30);
+        for (auto& k : drag) place (k);
+    }
 
     const int kw = 80;
     auto knobs = c.removeFromLeft (kw * (proc.isStandalone() ? 8 : 7));
@@ -1126,9 +1173,10 @@ void KolvPanel::paint (juce::Graphics& g)
         auto sub = controlsArea.reduced (12, 10).removeFromTop (24).withTrimmedLeft (3 * 102 + 10).withTrimmedRight (tab == 1 ? 140 : 0);
         g.setColour (muted);
         g.setFont (juce::FontOptions (10.0f));
-        const char* help[3] = { "en förändring per fras · KAOS ger fler · LÅS fryser · tärningen ger ny låt · GILLA fäster",
+        const char* help[4] = { "en förändring per fras · KAOS ger fler · LÅS fryser · tärningen ger ny låt · GILLA fäster",
                                 "åtta euklidiska banor rycker i ljudet i egen takt · M1–M4 styr även dina VST:er · tärning per bana",
-                                "KROSS och SKEV på allt utom kicken · EKO: sändning per spår med EKO-ratten, eller kasta med en bana" };
+                                "KROSS och SKEV på allt utom kicken · EKO: sändning per spår med EKO-ratten, eller kasta med en bana",
+                                "GLAPP: mikrotiming per spår · TOMRUM: luft och perfekt otakt · allt på noll = rakt som förut" };
         g.drawText (u8 (help[tab]), sub, juce::Justification::centredRight, true);
     }
     if (tab == 2)
@@ -1139,6 +1187,15 @@ void KolvPanel::paint (juce::Graphics& g)
         g.drawText (u8 ("MÖRKERSTEGET"), muller.getBounds().withY (stokArea.getY()).withHeight (10).withWidth (240), juce::Justification::centredLeft);
         g.drawText (u8 ("DUB-EKO"), ekoTid.getBounds().withY (stokArea.getY()).withHeight (10).withWidth (300), juce::Justification::centredLeft);
         g.drawText (sprak::tr ("TID"), ekoTid.getBounds().translated (0, -14).withHeight (12), juce::Justification::centredLeft);
+    }
+    if (tab == 3)
+    {
+        g.setColour (muted);
+        g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+        g.drawText (u8 ("GUNG"), gungBox.getBounds().withY (grooveArea.getY() + 10).withHeight (10), juce::Justification::centredLeft);
+        g.drawText (u8 ("TOMRUM"), luft.getBounds().withY (grooveArea.getY() + 10).withHeight (10).withWidth (200), juce::Justification::centredLeft);
+        g.drawText (u8 ("GLAPP"), troghet.getBounds().withY (grooveArea.getY() + 10).withHeight (10).withWidth (200), juce::Justification::centredLeft);
+        g.drawText (u8 ("DRAG PER SPÅR (ms)"), drag[0].getBounds().withY (grooveArea.getY() + 10).withHeight (10).withWidth (300), juce::Justification::centredLeft);
     }
 
     g.setColour (muted);

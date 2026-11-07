@@ -266,5 +266,17 @@ inline constexpr Par kOrdlista[] =
     { "Tillbaka till A.", "Back to A." },
     { "VIRVEL FÖRE DROPP", "SNARE ROLL BEFORE DROP" },
     { "Spårets längd i steg. Olika längder på olika spår glider isär och möts igen: polyrytmik. AUTO = stilen bestämmer.", "Track length in steps. Different lengths on different tracks drift apart and meet again: polyrhythm. AUTO = the style decides." },
+    // GROOVE (GLAPP + TOMRUM)
+    { "GLAPP: mikrotiming per spår · TOMRUM: luft och perfekt otakt · allt på noll = rakt som förut", "GLAPP: micro-timing per track · TOMRUM: space and perfect off-time · all at zero = straight as before" },
+    { "LUFT", "SPACE" }, { "OTAKT", "OFF-TIME" }, { "TRÖGHET", "INERTIA" }, { "BANA", "ORBIT" }, { "GUNG", "GROOVE" }, { "GUNG ...", "GROOVE ..." },
+    { "DRAG PER SPÅR (ms)", "DRAG PER TRACK (ms)" }, { "TOMRUM", "TOMRUM" }, { "GLAPP", "GLAPP" },
+    { "TOMRUM: tar bort slag men behåller kicken, accenterna och taktslagen. Groovet byggs av det som saknas.", "TOMRUM: removes hits but keeps the kick, accents and beats. The groove is built from what is missing." },
+    { "PERFEKT OTAKT: varje plats i takten får ett eget litet fel, samma varje takt. Som en noga inspelad människa.", "PERFECT OFF-TIME: each position in the bar gets its own small error, the same every bar. Like a carefully recorded human." },
+    { "GLAPP TRÖGHET: slag efter slag på samma spår kommer allt senare, som en tung hand.", "GLAPP INERTIA: hit after hit on the same track lands later and later, like a heavy hand." },
+    { "GLAPP BANA: timingen kretsar långsamt över åtta takter, olika för varje spår.", "GLAPP ORBIT: the timing circles slowly over eight bars, differently for each track." },
+    { "DRAG: flytta spåret före (minus) eller efter (plus) rutnätet, i millisekunder.", "DRAG: move the track before (minus) or after (plus) the grid, in milliseconds." },
+    { "Färdiga gung: ställer in DRAG, LUFT, OTAKT, TRÖGHET och BANA på en gång.", "Ready-made grooves: set DRAG, SPACE, OFF-TIME, INERTIA and ORBIT at once." },
+    { "GUNG: ", "GROOVE: " }, { "RAK", "STRAIGHT" }, { "KÖLNSKOLAN", "COLOGNE SCHOOL" }, { "MIKROFUNK", "MICRO FUNK" }, { "PERFEKT OTAKT", "PERFECT OFF-TIME" },
+    { "DRAGSPEL", "ACCORDION DRAG" }, { "STUDIODUB", "STUDIO DUB" },
 };
 } // namespace sprak

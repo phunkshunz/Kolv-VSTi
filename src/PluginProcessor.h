@@ -172,6 +172,13 @@ private:
     // parametrar (cachade pekare)
     std::atomic<float>* pSeed {}; std::atomic<float>* pStil {}; std::atomic<float>* pSvaj {}; std::atomic<float>* pKaos {}; std::atomic<float>* pFras {};
     std::atomic<float>* pLangd {}; std::atomic<float>* pEnergiAuto {}; std::atomic<float>* pEnergi {};
+    void readGroove (kolv::Sequencer::Groove& g);
+    std::array<std::atomic<float>*, kolv::kLanes> pDrag {}; std::atomic<float> *pLuft = nullptr, *pOtakt = nullptr, *pTroghet = nullptr, *pGrBana = nullptr;
+public:
+    struct Gung { const char* name; const char* info; float drag[kolv::kLanes]; float luft, otakt, troghet, bana; };
+    static const std::vector<Gung>& gungMallar();
+    void applyGung (int index);
+private:
     std::atomic<float>* pSvang {}; std::atomic<float>* pPump {}; std::atomic<float>* pRot {};
     std::atomic<float>* pVolym {}; std::atomic<float>* pTempo {}; std::atomic<float>* pSpela {};
     std::atomic<float>* pKit {};

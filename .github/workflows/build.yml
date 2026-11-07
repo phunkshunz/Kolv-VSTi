@@ -20,6 +20,8 @@ jobs:
         run: |
           c++ -std=c++17 -O2 -Isrc tests/render_demo.cpp -o render_demo
           ./render_demo /tmp/kolv_test.wav 7
+          c++ -std=c++17 -O2 -Isrc/core -Itests tests/groove_test.cpp -o groove_test
+          ./groove_test
 
       - name: Konfigurera
         run: >
