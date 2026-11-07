@@ -166,7 +166,7 @@ private:
     std::atomic<float>* pKit {};
     std::atomic<float>* pMidiUt {}; std::atomic<float>* pKanaler {};
     std::atomic<float>* pEvighet {}; std::atomic<float>* pStilVandring {}; std::atomic<float>* pTonVandring {};
-    std::array<std::atomic<float>*, kolv::kLanes> pLevel {}, pLock {}, pEko {};
+    std::array<std::atomic<float>*, kolv::kLanes> pLevel {}, pLock {}, pEko {}, pTon {};
     std::atomic<float>* pMuller {}; std::atomic<float>* pTryck {}; std::atomic<float>* pMorker {};
     std::atomic<float>* pKross {}; std::atomic<float>* pSkev {}; std::atomic<float>* pEkoTid {};
     std::atomic<float>* pEkoFb {}; std::atomic<float>* pEkoTon {}; std::atomic<float>* pEkoNiv {};

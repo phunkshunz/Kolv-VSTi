@@ -139,6 +139,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { laneId ("eko", i), 1 }, nm + " EKO", NormalisableRange<float> (0.0f, 1.0f),
                                                       i == Stab ? 0.15f : (i == Perc || i == Click ? 0.08f : 0.0f), pct));
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { laneId ("lvl", i), 1 }, nm + " NIV", NormalisableRange<float> (0.0f, 1.5f), 1.0f, pct));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { laneId ("ton", i), 1 }, nm + " TON", NormalisableRange<float> (-24.0f, 12.0f, 0.1f), 0.0f,
+                                                      AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return (v > 0.05f ? "+" : "") + String (v, 1) + " st"; })));
         l.add (std::make_unique<AudioParameterBool> (ParameterID { laneId ("las", i), 1 }, nm + String::fromUTF8 (" LÅS"), false));
     }
     return l;
@@ -157,6 +159,7 @@ KolvProcessor::KolvProcessor()
     for (int i = 0; i < kLanes; ++i)
     {
         pLevel[(size_t) i] = apvts.getRawParameterValue (laneId ("lvl", i));
+        pTon[(size_t) i] = apvts.getRawParameterValue (laneId ("ton", i));
         pLock[(size_t) i] = apvts.getRawParameterValue (laneId ("las", i));
         pEko[(size_t) i] = apvts.getRawParameterValue (laneId ("eko", i));
     }
@@ -473,7 +476,8 @@ int KolvProcessor::applyBanor (int count, int n, double bpm)
     // Ton: bas, stab och perc får nya toner (även MIDI ut), trummorna stäms om i sampelmotorn
     for (int l = 0; l < kLanes; ++l)
     {
-        if (! banor.any (BTon, l)) { engines.setPitchOffset (l, 0.0f); continue; }
+        const float tune = pTon[(size_t) l]->load();   // spårets TON-ratt: allt kan stämmas ner
+        if (! banor.any (BTon, l)) { engines.setPitchOffset (l, tune); continue; }
         bool set = false;
         for (int i = 0; i < count; ++i)
         {
@@ -481,8 +485,9 @@ int KolvProcessor::applyBanor (int count, int n, double bpm)
             if (e.lane != l) continue;
             const float semis = banor.mod (BTon, l, e.offset) * 12.0f;
             if (l == Bass || l == Stab || l == Perc) e.note = juce::jlimit (0, 127, e.note + juce::roundToInt (semis));
-            else if (! set) { engines.setPitchOffset (l, semis); set = true; }
+            else if (! set) { engines.setPitchOffset (l, tune + semis); set = true; }
         }
+        if (! set) engines.setPitchOffset (l, tune);
     }
 
     for (int i = 0; i < count; ++i) lastEv[(size_t) events[i].lane] = events[i];

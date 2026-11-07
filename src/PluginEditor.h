@@ -65,7 +65,7 @@ private:
 
     std::array<juce::TextButton, kolv::kLanes> lockBtn;
     std::array<std::unique_ptr<BtnAtt>, kolv::kLanes> lockAtt;
-    std::array<Knob, kolv::kLanes> levelKnob, ekoKnob;
+    std::array<Knob, kolv::kLanes> levelKnob, ekoKnob, tonKnob;
 
     // flikar: 0 DIRIGENT, 1 BANOR, 2 STÖK
     int tab = 0;

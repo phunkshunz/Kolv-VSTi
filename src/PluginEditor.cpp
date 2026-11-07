@@ -163,6 +163,11 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
         k.attach (s, "lvl" + juce::String (i), "NIV");
         k.setAccent (laneColour (i));
         addAndMakeVisible (k);
+        auto& tk = tonKnob[(size_t) i];
+        tk.attach (s, "ton" + juce::String (i), "TON");
+        tk.setAccent (concrete);
+        tk.slider.setTooltip (u8 ("Stäm spåret: ner till två oktaver under, upp till en över. Dubbelklick = noll."));
+        addAndMakeVisible (tk);
         auto& ek = ekoKnob[(size_t) i];
         ek.attach (s, "eko" + juce::String (i), "EKO");
         ek.setAccent (cold);
@@ -724,6 +729,8 @@ void KolvPanel::resized()
         levelKnob[(size_t) i].setBounds (row.removeFromRight (52).withSizeKeepingCentre (52, 46).translated (0, 1));
         row.removeFromRight (2);
         ekoKnob[(size_t) i].setBounds (row.removeFromRight (52).withSizeKeepingCentre (52, 46).translated (0, 1));
+        row.removeFromRight (2);
+        tonKnob[(size_t) i].setBounds (row.removeFromRight (52).withSizeKeepingCentre (52, 46).translated (0, 1));
         row.removeFromRight (8);
         row.removeFromLeft (64);
         lockBtn[(size_t) i].setBounds (row.removeFromLeft (44).withSizeKeepingCentre (44, 22));
