@@ -64,7 +64,22 @@ jobs:
           done
           ls -la *.zip
 
+
+      # Direkt till releasen (fungerar även när kontots artefaktlagring är full)
+      - name: Till releasen
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('bygge-{0}', github.run_number) }}
+        run: |
+          gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create "$TAG" -R "${{ github.repository }}" --target "${{ github.sha }}" --title "KOLV $TAG" --notes "Ladda ner KOLV-macOS.zip (Mac) eller KOLV-Windows.zip (Windows) nedan. Installera enligt README." --latest || true
+          sleep 5
+          gh release upload "$TAG" dist/KOLV-macOS*.zip -R "${{ github.repository }}" --clobber
+
       - name: Ladda upp
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           retention-days: 3
@@ -96,7 +111,22 @@ jobs:
           Copy-Item scripts/installera.bat dist/KOLV/
           Compress-Archive -Path dist/KOLV -DestinationPath dist/KOLV-Windows.zip
 
+
+      # Direkt till releasen (fungerar även när kontots artefaktlagring är full)
+      - name: Till releasen
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('bygge-{0}', github.run_number) }}
+        run: |
+          gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create "$TAG" -R "${{ github.repository }}" --target "${{ github.sha }}" --title "KOLV $TAG" --notes "Ladda ner KOLV-macOS.zip (Mac) eller KOLV-Windows.zip (Windows) nedan. Installera enligt README." --latest || true
+          sleep 5
+          gh release upload "$TAG" dist/KOLV-Windows.zip -R "${{ github.repository }}" --clobber
+
       - name: Ladda upp
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           retention-days: 3
@@ -136,7 +166,22 @@ jobs:
           chmod +x dist/KOLV/installera-linux.sh
           cd dist && zip -r -y KOLV-Linux.zip KOLV
 
+
+      # Direkt till releasen (fungerar även när kontots artefaktlagring är full)
+      - name: Till releasen
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('bygge-{0}', github.run_number) }}
+        run: |
+          gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create "$TAG" -R "${{ github.repository }}" --target "${{ github.sha }}" --title "KOLV $TAG" --notes "Ladda ner KOLV-macOS.zip (Mac) eller KOLV-Windows.zip (Windows) nedan. Installera enligt README." --latest || true
+          sleep 5
+          gh release upload "$TAG" dist/KOLV-Linux.zip -R "${{ github.repository }}" --clobber
+
       - name: Ladda upp
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           retention-days: 3
@@ -146,7 +191,7 @@ jobs:
   # Varje bygge på main blir en release, så att
   # .../releases/latest/download/KOLV-macOS.zip alltid ger senaste versionen.
   release:
-    if: github.event_name == 'push'
+    if: false   # ersatt av "Till releasen" i varje jobb
     needs: [macos, windows, linux]
     runs-on: ubuntu-latest
     steps:
