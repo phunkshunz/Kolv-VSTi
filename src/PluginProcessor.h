@@ -95,6 +95,7 @@ public:
     juce::String laneSource (int lane) const { return lane >= 0 && lane < kolv::kLanes ? source[(size_t) lane] : juce::String(); }
     juce::String laneSoundName (int lane) const;   // det som spelas nu, för knappen
     void shuffleLaneSound (int lane);              // nytt ljud av samma sort
+    bool similarLaneSound (int lane);              // LIKNANDE: närmaste ljud i klang (inbyggt + ditt bibliotek)
     int currentKit() const noexcept { return kitNow; }
     juce::String currentKitName() const;
     void refreshSounds();                          // läs om kit + källor (message-tråden)
@@ -165,6 +166,10 @@ private:
     std::atomic<float>* pSvang {}; std::atomic<float>* pPump {}; std::atomic<float>* pRot {};
     std::atomic<float>* pVolym {}; std::atomic<float>* pTempo {}; std::atomic<float>* pSpela {};
     std::atomic<float>* pKit {};
+    std::atomic<float>* pEgetBib {};
+    int bibKeyNow = -1;
+    int wantedBibKey() const;
+    juce::Random similarRng;
     std::atomic<float>* pMidiUt {}; std::atomic<float>* pKanaler {};
     std::atomic<float>* pEvighet {}; std::atomic<float>* pStilVandring {}; std::atomic<float>* pTonVandring {};
     std::array<std::atomic<float>*, kolv::kLanes> pLevel {}, pLock {}, pEko {}, pTon {}, pLen {};

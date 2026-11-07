@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "Licens.h"
 #include "PluginEditor.h"
+#include "UserLib.h"
 
 using namespace kolv;
 
@@ -90,6 +91,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
         for (int i = 0; i < kNumKits; ++i) kits.add (String::fromUTF8 (kKits[i].name));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { "kit", 1 }, "KIT", kits, 0));
     }
+    // DITT BIBLIOTEK: tomma spår tar ljud ur användarens egen mapp (om den har ljud för spåret)
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "egetBib", 1 }, "MITT BIBLIOTEK", false));
 
     // STÖK
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "kross", 1 }, "KROSS", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
@@ -179,6 +182,7 @@ KolvProcessor::KolvProcessor()
         for (int j = 0; j < 8; ++j) pBana[(size_t) k][(size_t) j] = apvts.getRawParameterValue (id + suf[j]);
     }
     pKit = get ("kit");
+    pEgetBib = get ("egetBib");
     for (auto& ls : learned) ls.bind();
     refreshSounds();
    #if KOLV_DEMO
@@ -930,7 +934,11 @@ juce::String KolvProcessor::currentKitName() const
 void KolvProcessor::refreshSounds()
 {
     auto& lib = SampleLibrary::get();
+    auto& user = UserLibrary::get();
     kitNow = juce::jlimit (0, kNumKits - 1, wantedKit());
+    bibKeyNow = wantedBibKey();
+    const bool bibOn = bibKeyNow >= 0;
+    const int bibSeed = juce::jlimit (1, 9999, (int) pSeed->load());
     const auto& kit = kKits[kitNow];
     for (int l = 0; l < kLanes; ++l)
     {
@@ -945,7 +953,13 @@ void KolvProcessor::refreshSounds()
             continue;
         }
         juce::String name = src.isNotEmpty() ? src : juce::String::fromUTF8 (kitSampleFor (kit, l));
-        const SampleData* a = lib.load (name);
+        if (src.isEmpty() && bibOn)
+        {
+            // samma idé ger samma ljud ur biblioteket, ny idé ger nya
+            const auto pick = user.pick (l, (unsigned) bibSeed * 2654435761u + (unsigned) l * 40503u);
+            if (pick.isNotEmpty()) name = pick;
+        }
+        const SampleData* a = name.startsWith ("fil:") ? user.load (name) : lib.load (name);
         if (a == nullptr) // okänt namn (t.ex. från en äldre version): ta kitets ljud
         {
             name = juce::String::fromUTF8 (kitSampleFor (kit, l));
@@ -964,7 +978,14 @@ void KolvProcessor::timerCallback()
    #if KOLV_DEMO
     enforceDemo();
    #endif
-    if (wantedKit() != kitNow) refreshSounds();
+    if (wantedKit() != kitNow || wantedBibKey() != bibKeyNow) refreshSounds();
+}
+
+int KolvProcessor::wantedBibKey() const
+{
+    auto& user = UserLibrary::get();
+    if (pEgetBib == nullptr || pEgetBib->load() < 0.5f || user.scanning() || user.count() == 0) return -1;
+    return juce::jlimit (1, 9999, (int) pSeed->load()) * 8 + (user.count() & 7);
 }
 
 void KolvProcessor::setLaneSource (int lane, const juce::String& src)
@@ -984,6 +1005,7 @@ juce::String KolvProcessor::laneSoundName (int lane) const
         return "KOLV " + juce::String::fromUTF8 (acidRecipes()[juce::jlimit (0, kNumAcidRecipes - 1, parts[1].getIntValue())].name)
              + " " + juce::String (parts[2].getIntValue() % 100);
     }
+    if (applied[lane].startsWith ("fil:")) return UserLibrary::displayName (applied[lane]).toUpperCase();
     return SampleLibrary::displayName (applied[lane]);
 }
 
@@ -999,9 +1021,30 @@ void KolvProcessor::shuffleLaneSound (int lane)
         return;
     }
     auto pool = shufflePool (lane);
+    if (applied[lane].startsWith ("fil:"))
+    {
+        // eget ljud: tärningen slår bland dina egna ljud för spåret
+        auto& user = UserLibrary::get();
+        const int n = user.countIn (lane);
+        if (n > 1)
+            for (int t = 0; t < 8; ++t)
+            {
+                const auto c = user.pick (lane, (unsigned) juce::Random::getSystemRandom().nextInt (n));
+                if (c != applied[lane]) { setLaneSource (lane, c); return; }
+            }
+    }
     pool.removeString (applied[lane]);
     if (pool.isEmpty()) return;
     setLaneSource (lane, pool[juce::Random::getSystemRandom().nextInt (pool.size())]);
+}
+
+bool KolvProcessor::similarLaneSound (int lane)
+{
+    if (lane < 0 || lane >= kLanes || applied[lane].isEmpty() || applied[lane].startsWith ("kolv:")) return false;
+    const auto id = UserLibrary::get().similar (lane, applied[lane], similarRng);
+    if (id.isEmpty()) return false;
+    setLaneSource (lane, id);
+    return true;
 }
 
 // ======================= IDÉER =======================

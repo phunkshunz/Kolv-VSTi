@@ -51,6 +51,12 @@ private:
     // idéer
     juce::TextButton ideaBtn, similarBtn, prevBtn, nextBtn, gnistaBtn;
     std::array<DiceButton, kolv::kLanes> soundDice;
+    std::array<juce::TextButton, kolv::kLanes> likeBtn;   // LIKNANDE: närmaste ljud i klang
+    juce::TextButton bibBtn { "MITT BIBLIOTEK" }, bibMenuBtn { "..." };
+    std::unique_ptr<BtnAtt> bibAtt;
+    bool wasScanning = false;
+    void chooseLibrary();
+    void libraryMenu();
     int lastKit = -2;
     juce::TextButton energiAuto { "AUTO" }, spela { "SPELA" }, midiUt { "MIDI UT" },
                      evighet { "EVIGHET" }, stilVandring { "STILVANDRING" }, tonVandring { "TONVANDRING" };

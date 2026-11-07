@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "UserLib.h"
 #include "Sprak.h"
 
 using namespace KolvColours;
@@ -94,6 +95,19 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
     };
     addAndMakeVisible (kitDice);
 
+    bibAtt = std::make_unique<BtnAtt> (s, "egetBib", bibBtn);
+    bibBtn.setClickingTogglesState (true);
+    bibBtn.setTooltip (u8 ("MITT BIBLIOTEK: tomma spår tar ljud ur din egen mapp med samplingar. KOLV lyssnar på varje ljud och sorterar det till rätt spår. Ny idé ger nya ljud."));
+    bibBtn.onClick = [this]
+    {
+        auto& u = kolv::UserLibrary::get();
+        if (bibBtn.getToggleState() && u.count() == 0 && ! u.scanning()) chooseLibrary();
+    };
+    bibMenuBtn.setTooltip (u8 ("Välj mapp, läs in igen, se vad KOLV hittade"));
+    bibMenuBtn.onClick = [this] { libraryMenu(); };
+    addAndMakeVisible (bibBtn);
+    addAndMakeVisible (bibMenuBtn);
+
     ideaBtn.setButtonText (u8 ("NY IDÉ"));
     ideaBtn.setTooltip (u8 ("En helt ny idé: ny låt, stil, kit och grundton. Den förra sparas, gå tillbaka med pilen."));
     ideaBtn.setColour (juce::TextButton::buttonColourId, sodiumDk);
@@ -187,6 +201,18 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
         sb.setTooltip (u8 ("Välj ljud: från kitet, ett eget ur biblioteket, KOLVs synt eller valfri VST3/AU"));
         sb.onClick = [this, i] { slotMenu (i); };
         addAndMakeVisible (sb);
+
+        auto& lk = likeBtn[(size_t) i];
+        lk.setButtonText (juce::String::fromUTF8 ("\xe2\x89\x88"));
+        lk.setTooltip (u8 ("LIKNANDE: ett ljud som låter nästan som det här, ur KOLVs ljud och ditt eget bibliotek. Tryck igen för nästa."));
+        lk.onClick = [this, i]
+        {
+            if (proc.rack.isLoaded (i)) { setStatus (u8 ("LIKNANDE fungerar på ljud, inte på pluggar.")); return; }
+            if (proc.similarLaneSound (i)) setStatus (u8 (kolv::laneName (i)) + u8 (" liknande: ") + proc.laneSoundName (i));
+            else setStatus (u8 ("Hittade inget liknande ljud för ") + u8 (kolv::laneName (i)) + u8 (" (synten har inga grannar)."));
+            refreshSlots();
+        };
+        addAndMakeVisible (lk);
 
         auto& dc = soundDice[(size_t) i];
         dc.setTooltip (u8 ("Nytt ljud av samma sort på ") + u8 (kolv::laneName (i)));
@@ -288,12 +314,15 @@ void KolvPanel::setupDemo()
     for (int i = 0; i < kolv::kLanes; ++i)
     {
         l.push_back (&soundDice[(size_t) i]);
+        l.push_back (&likeBtn[(size_t) i]);
         l.push_back (&slotBtn[(size_t) i]);
         l.push_back (&fxBtn[(size_t) i]);
         l.push_back (&showBtn[(size_t) i]);
         for (auto& mb : macroBtn[(size_t) i]) l.push_back (&mb);
     }
     for (auto& bp : banaPanels) l.push_back (bp.get());
+    l.push_back (&bibBtn);
+    l.push_back (&bibMenuBtn);
     demoLocked = l;
 
     const auto tip = u8 ("Finns i fullversionen");
@@ -408,6 +437,15 @@ void KolvPanel::slotMenu (int lane)
         m.addSubMenu (u8 ("Gamla KOLV-synten"), old);
     }
     m.addItem (12, u8 ("Slumpa ett nytt ljud av samma sort"));
+    m.addItem (13, u8 ("Liknande ljud"), ! loaded && ! src.startsWith ("kolv:") && src != "synt");
+    const auto mine = kolv::UserLibrary::get().idsIn (lane);
+    {
+        juce::PopupMenu sub;
+        for (int i = 0; i < juce::jmin (400, mine.size()); ++i)
+            sub.addItem (5000 + i, kolv::UserLibrary::displayName (mine[i]), true, ! loaded && src == mine[i]);
+        if (mine.isEmpty()) sub.addItem (14, u8 ("Läs in ditt bibliotek..."));
+        m.addSubMenu (u8 ("Ditt bibliotek (") + juce::String (mine.size()) + ")", sub);
+    }
     m.addSeparator();
     for (const auto& cat : kolv::kSampleCategories)
     {
@@ -430,7 +468,7 @@ void KolvPanel::slotMenu (int lane)
         m.addItem (2, u8 ("Ta bort pluggen ") + proc.rack.nameOf (lane));
     }
 
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&slotBtn[(size_t) lane]), [this, lane, names] (int r)
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&slotBtn[(size_t) lane]), [this, lane, names, mine] (int r)
     {
         if (handlePluginItem (lane, false, r)) return;
         auto backToSound = [this, lane] { if (proc.rack.isLoaded (lane)) proc.rack.unload (lane); };
@@ -442,6 +480,16 @@ void KolvPanel::slotMenu (int lane)
             backToSound();
             proc.setLaneSource (lane, "kolv:" + juce::String (r - 2000) + ":" + juce::String (1 + juce::Random::getSystemRandom().nextInt (999)));
             setStatus (u8 (kolv::laneName (lane)) + ": " + proc.laneSoundName (lane) + u8 (". Tärningen ger nya varianter."));
+            refreshSlots();
+            return;
+        }
+        if (r == 13) { likeBtn[(size_t) lane].triggerClick(); return; }
+        if (r == 14) { chooseLibrary(); return; }
+        if (r >= 5000 && r - 5000 < mine.size())
+        {
+            backToSound();
+            proc.setLaneSource (lane, mine[r - 5000]);
+            setStatus (u8 (kolv::laneName (lane)) + ": " + proc.laneSoundName (lane));
             refreshSlots();
             return;
         }
@@ -650,6 +698,41 @@ void KolvPanel::doExport()
 }
 
 // ---------------- tid ----------------
+void KolvPanel::chooseLibrary()
+{
+    auto& u = kolv::UserLibrary::get();
+    const auto start = u.folder().isDirectory() ? u.folder() : juce::File::getSpecialLocation (juce::File::userMusicDirectory);
+    chooser = std::make_unique<juce::FileChooser> (u8 ("Välj mappen med dina samplingar"), start);
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                          [this] (const juce::FileChooser& fc)
+    {
+        const auto dir = fc.getResult();
+        if (! dir.isDirectory()) return;
+        kolv::UserLibrary::get().scan (dir);
+        wasScanning = true;
+        setStatus (u8 ("Lyssnar igenom ") + dir.getFileName() + u8 ("... KOLV spelar vidare under tiden."));
+    });
+}
+
+void KolvPanel::libraryMenu()
+{
+    auto& u = kolv::UserLibrary::get();
+    juce::PopupMenu m;
+    m.addSectionHeader (u.count() > 0 ? u8 ("Ditt bibliotek: ") + u.folder().getFileName() + "  ·  " + juce::String (u.count()) + u8 (" ljud")
+                                      : u8 ("Inget bibliotek inläst ännu"));
+    for (int l = 0; l < kolv::kLanes && u.count() > 0; ++l)
+        m.addItem (100 + l, juce::String (kolv::UserLibrary::laneWord (l)) + "   " + juce::String (u.countIn (l)), false);
+    m.addSeparator();
+    m.addItem (1, u8 ("Välj mapp..."), ! u.scanning());
+    m.addItem (2, u8 ("Läs in mappen igen"), ! u.scanning() && u.folder().isDirectory());
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&bibMenuBtn), [this] (int r)
+    {
+        auto& lib = kolv::UserLibrary::get();
+        if (r == 1) chooseLibrary();
+        if (r == 2) { lib.scan (lib.folder()); wasScanning = true; }
+    });
+}
+
 void KolvPanel::timerCallback()
 {
     for (int l = 0; l < kolv::kLanes; ++l)
@@ -672,6 +755,21 @@ void KolvPanel::timerCallback()
         refreshSlots();
     }
     angraBtn.setEnabled (proc.live.numPins.load() > 0);
+    {
+        auto& u = kolv::UserLibrary::get();
+        const bool sc = u.scanning();
+        if (sc && blink % 5 == 0)
+            setStatus (u8 ("Lyssnar igenom ditt bibliotek... ") + juce::String (juce::roundToInt (u.scanProgress() * 100.0f)) + " %");
+        if (wasScanning && ! sc)
+        {
+            juce::String t = u8 ("Klart: ") + juce::String (u.count()) + u8 (" ljud. ");
+            for (int l = 0; l < kolv::kLanes; ++l) t << kolv::UserLibrary::laneWord (l) << " " << u.countIn (l) << (l < kolv::kLanes - 1 ? "  " : "");
+            setStatus (t);
+            proc.refreshSounds();
+            refreshSlots();
+        }
+        wasScanning = sc;
+    }
     if (tab == 1) for (auto& bp : banaPanels) bp->tick();
     repaint (headerArea);
     repaint (arcArea);
@@ -721,9 +819,11 @@ void KolvPanel::resized()
         laneRows[(size_t) i] = row;
 
         auto slot = row.removeFromRight (466).reduced (0, 10);
-        slotBtn[(size_t) i].setBounds (slot.removeFromLeft (148));
+        slotBtn[(size_t) i].setBounds (slot.removeFromLeft (122));
         slot.removeFromLeft (4);
         soundDice[(size_t) i].setBounds (slot.removeFromLeft (24).withSizeKeepingCentre (22, 22));
+        slot.removeFromLeft (2);
+        likeBtn[(size_t) i].setBounds (slot.removeFromLeft (22).withSizeKeepingCentre (22, 22));
         slot.removeFromLeft (4);
         fxBtn[(size_t) i].setBounds (slot.removeFromLeft (62));
         slot.removeFromLeft (4);
@@ -823,6 +923,12 @@ void KolvPanel::resized()
     {
         b->setBounds (toggles.removeFromTop (28).reduced (0, 2));
         toggles.removeFromTop (4);
+    }
+    {
+        auto line = toggles.removeFromTop (28).reduced (0, 2);
+        bibMenuBtn.setBounds (line.removeFromRight (26));
+        line.removeFromRight (3);
+        bibBtn.setBounds (line);
     }
 
     c.removeFromLeft (16);
