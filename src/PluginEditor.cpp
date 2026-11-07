@@ -257,7 +257,7 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
 
     addChildComponent (about);
     if (KolvProcessor::isDemo) setupDemo();
-    setSize (1260, 820);
+    setSize (1260, 740);
     showTab (0);
     refreshSlots();
     startTimerHz (30);
@@ -1054,7 +1054,7 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (&p), proc (p)
     };
     addAndMakeVisible (sprakKnapp);
     if (! KolvProcessor::isDemo) addChildComponent (licensRuta);
-    setSize (1260, 820);
+    setSize (1260, 740);
 }
 
 KolvEditor::~KolvEditor() = default;

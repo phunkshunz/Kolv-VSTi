@@ -62,17 +62,17 @@ public:
 
     void resized() override
     {
-        auto r = getLocalBounds().reduced (6, 4);
-        circleArea = r.removeFromTop (66);
-        dice.setBounds (circleArea.getRight() - 20, circleArea.getY(), 20, 20);
-        r.removeFromTop (4);
-        for (auto* b : { &target, &lane, &rate }) { b->setBounds (r.removeFromTop (22)); r.removeFromTop (3); }
-        r.removeFromTop (2);
-        for (auto* sl : { &steps, &hits, &rot }) { sl->setBounds (r.removeFromTop (17)); r.removeFromTop (2); }
-        r.removeFromTop (2);
-        auto knobs = r.removeFromTop (66);
-        depth.setBounds (knobs.removeFromLeft (knobs.getWidth() / 2));
-        decay.setBounds (knobs);
+        // kompakt: cirkeln och de två rattarna överst, sedan listor och reglage
+        auto r = getLocalBounds().reduced (5, 3);
+        auto top = r.removeFromTop (62);
+        circleArea = top.removeFromLeft (juce::jmin (62, top.getWidth() / 2));
+        dice.setBounds (circleArea.getRight() - 18, circleArea.getY(), 18, 18);
+        depth.setBounds (top.removeFromLeft (top.getWidth() / 2));
+        decay.setBounds (top);
+        r.removeFromTop (3);
+        for (auto* b : { &target, &lane, &rate }) { b->setBounds (r.removeFromTop (21)); r.removeFromTop (2); }
+        r.removeFromTop (1);
+        for (auto* sl : { &steps, &hits, &rot }) { sl->setBounds (r.removeFromTop (16)); r.removeFromTop (1); }
     }
 
     void paint (juce::Graphics& g) override

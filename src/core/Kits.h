@@ -62,15 +62,15 @@ inline constexpr Kit kKits[] = {
     { "Valsverk 140", "Rå och hård: ångvälts-techno", "K18_Tunga_Vals", "H09_Hard_Closed_Dist", "H11_Ride_Crunch", "P22_Rim_Crack", "P17_Metal_Pipe", "P04_Metal_FM", "B16_Hoover_Bass_F", "S13_Hoover_Stab_Fm" },
     { "Lagerlokal", "Rå och hård: ångvälts-techno", "K17_Bunker_Long_F", "H12_Hat_Tape_909", "H11_Ride_Crunch", "P22_Rim_Crack", "P18_Anvil", "P13_Cowbell_Dark", "B13_Growl_Bass_F", "S14_Dub_Stab_Dirty_Fm" },
     { "Stålpressen", "Rå och hård: ångvälts-techno", "K13_Stampen", "H09_Hard_Closed_Dist", "H10_Open_Trash", "P22_Rim_Crack", "P18_Anvil", "P15_Metal_Hit", "B14_Dist_Saw_Bass_F", "S12_Industrial_Stab_Fm" },
-    // Mörkt och vasst (KOLV 1.3): tighta metallhats, vassa claps och nedstämda koskällor, syntade i 96 kHz
-    { "Precisionsverk", "Mörkt och vasst", "K25_Hardgroove_Tight", "H25_Tight_Stal", "H33_Open_Vass", "C20_Clap_Vass", "P49_Koskalla_Djup", "P52_Koskalla_Kort", "B21_Techno_Bas_F", "S12_Industrial_Stab_Fm" },
-    { "Svart Koskälla", "Mörkt och vasst", "K24_Berlin_Deep_F", "H27_Tight_Mork", "H34_Open_Mork", "C21_Clap_Mork", "P50_Koskalla_Svart", "P51_Koskalla_Stal", "B20_Sub_Sine_F", "S08_Minor_Ring_Fm" },
-    { "Vass Klapp", "Mörkt och vasst", "K23_Peak_Punch", "H26_Tight_Nal", "H33_Open_Vass", "C22_Clap_Hard", "P52_Koskalla_Kort", "P49_Koskalla_Djup", "B22_Offbeat_Ren_F", "S14_Dub_Stab_Dirty_Fm" },
-    { "Nattskift", "Mörkt och vasst", "K29_Stad_Kick_F", "H29_Tight_Kross", "H35_Open_Stal", "C23_Clap_Kort", "P49_Koskalla_Djup", "F01_Stad_F", "B13_Growl_Bass_F", "F12_Gjutklocka_F" },
-    { "Tunga Hattar", "Mörkt och vasst", "K15_Hardgroove_909", "H30_Tight_Lang", "H34_Open_Mork", "C20_Clap_Vass", "P51_Koskalla_Stal", "P17_Metal_Pipe", "B14_Dist_Saw_Bass_F", "S13_Hoover_Stab_Fm" },
-    { "Kall Precision", "Mörkt och vasst", "K26_Rund_Minimal", "H31_Tight_Kall", "H33_Open_Vass", "C21_Clap_Mork", "P52_Koskalla_Kort", "P47_Clave_Clean", "B18_Tech_Pluck_F", "S08_Minor_Ring_Fm" },
-    { "Mörk Skiftgång", "Mörkt och vasst", "K22_Grund_Techno_F", "H28_Tight_Tick", "H35_Open_Stal", "C22_Clap_Hard", "P50_Koskalla_Svart", "P22_Rim_Crack", "B21_Techno_Bas_F", "S02_Dub_Fm7_Echo" },
-    { "Stålhatt", "Mörkt och vasst", "K13_Stampen", "H32_Tight_Fet", "H34_Open_Mork", "C23_Clap_Kort", "P49_Koskalla_Djup", "P18_Anvil", "B15_Grind_FM_Bass_F", "S12_Industrial_Stab_Fm" },
+    // Mörkt och vasst (KOLV 1.3): tighta metallhats, vassa claps och djupa toms, mörka rör och plåtslag, syntade i 96 kHz
+    { "Precisionsverk", "Mörkt och vasst", "K25_Hardgroove_Tight", "H25_Tight_Stal", "H33_Open_Vass", "C20_Clap_Vass", "P49_Tom_Djup", "P52_Plat_Kort", "B21_Techno_Bas_F", "S12_Industrial_Stab_Fm" },
+    { "Svart Rör", "Mörkt och vasst", "K24_Berlin_Deep_F", "H27_Tight_Mork", "H34_Open_Mork", "C21_Clap_Mork", "P50_Ror_Mork", "P51_Rim_Djup", "B20_Sub_Sine_F", "S08_Minor_Ring_Fm" },
+    { "Vass Klapp", "Mörkt och vasst", "K23_Peak_Punch", "H26_Tight_Nal", "H33_Open_Vass", "C22_Clap_Hard", "P52_Plat_Kort", "P49_Tom_Djup", "B22_Offbeat_Ren_F", "S14_Dub_Stab_Dirty_Fm" },
+    { "Nattskift", "Mörkt och vasst", "K29_Stad_Kick_F", "H29_Tight_Kross", "H35_Open_Stal", "C23_Clap_Kort", "P49_Tom_Djup", "F01_Stad_F", "B13_Growl_Bass_F", "F12_Gjutklocka_F" },
+    { "Tunga Hattar", "Mörkt och vasst", "K15_Hardgroove_909", "H30_Tight_Lang", "H34_Open_Mork", "C20_Clap_Vass", "P51_Rim_Djup", "P17_Metal_Pipe", "B14_Dist_Saw_Bass_F", "S13_Hoover_Stab_Fm" },
+    { "Kall Precision", "Mörkt och vasst", "K26_Rund_Minimal", "H31_Tight_Kall", "H33_Open_Vass", "C21_Clap_Mork", "P52_Plat_Kort", "P47_Clave_Clean", "B18_Tech_Pluck_F", "S08_Minor_Ring_Fm" },
+    { "Mörk Skiftgång", "Mörkt och vasst", "K22_Grund_Techno_F", "H28_Tight_Tick", "H35_Open_Stal", "C22_Clap_Hard", "P50_Ror_Mork", "P22_Rim_Crack", "B21_Techno_Bas_F", "S02_Dub_Fm7_Echo" },
+    { "Stålhatt", "Mörkt och vasst", "K13_Stampen", "H32_Tight_Fet", "H34_Open_Mork", "C23_Clap_Kort", "P49_Tom_Djup", "P18_Anvil", "B15_Grind_FM_Bass_F", "S12_Industrial_Stab_Fm" },
 };
 inline constexpr int kNumKits = (int) (sizeof (kKits) / sizeof (kKits[0]));
 
@@ -94,10 +94,10 @@ inline constexpr const char* kStyleKits[][5] = {
     { "Acid Ren", "Acid Lager", "Rave 93", nullptr, nullptr },                                 // ACID MINIMAL
     { "Precisionsverk", "Mörk Skiftgång", "Kall Precision", "Stålhatt", nullptr },            // TVÅNG
     { "Stålhatt", "Tunga Hattar", "Nattskift", "Precisionsverk", nullptr },                   // PARANOIA
-    { "Svart Koskälla", "Vass Klapp", "Mörk Skiftgång", "Berlin Djup", nullptr },              // SLÄPET
-    { "Vass Klapp", "Svart Koskälla", "Precisionsverk", "Hardgroove 909", nullptr },           // STAMP
+    { "Svart Rör", "Vass Klapp", "Mörk Skiftgång", "Berlin Djup", nullptr },              // SLÄPET
+    { "Vass Klapp", "Svart Rör", "Precisionsverk", "Hardgroove 909", nullptr },           // STAMP
     { "Tunga Hattar", "Nattskift", "Stålhatt", "Bunker 140", nullptr },                        // FEBER
-    { "Kall Precision", "Svart Koskälla", "Acid Ren", "Mörk Skiftgång", nullptr },             // SKRUV
+    { "Kall Precision", "Svart Rör", "Acid Ren", "Mörk Skiftgång", nullptr },             // SKRUV
 };
 inline constexpr int kNumStyleKitRows = (int) (sizeof (kStyleKits) / sizeof (kStyleKits[0]));
 
