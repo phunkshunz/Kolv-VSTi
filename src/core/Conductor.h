@@ -53,6 +53,7 @@ struct Step
     float prob = 1.0f;   // 0..1
     float micro = 0.0f;  // fördröjning i steg (alltid sent — snubblar efter, landar alltid)
     int8_t note = 0;     // halvtoner från grundton (bas, perc)
+    uint8_t roll = 1;    // 1 = ett slag, 2–4 = rulle inom steget
 };
 
 struct LaneGenome
@@ -296,6 +297,9 @@ private:
                 case 'g': s.vel = 66; break;
                 case 'O': s.vel = 96; s.accent = true; break;
                 case 'l': s.vel = 100; s.micro = 0.15f; break;
+                case 'r': s.vel = 96;  s.roll = 2; break;
+                case 'R': s.vel = 110; s.roll = 3; break;
+                case 'T': s.vel = 104; s.roll = 4; break;
                 default:  s.vel = 100; s.note = noteOfChar (c); break;
             }
             g.steps[i] = s;
@@ -591,6 +595,13 @@ private:
             return;
         }
 
+        // rullar: stilar med psykos i sig rullar oftare, och mer ju mer KAOS
+        if ((lane == Hat || lane == Click || lane == Perc) && r.chance (gStyle->rolls * (0.35f + 0.65f * kaos)))
+        {
+            toggleRoll (g, r);
+            return;
+        }
+
         switch (op)
         {
             case 0: rotate (g, r.chance (0.5f) ? 1 : -1, lane); break;
@@ -672,6 +683,17 @@ private:
                 s.on = false;
                 return;
             }
+        }
+    }
+
+    static void toggleRoll (LaneGenome& g, Rng& r) noexcept
+    {
+        for (int tries = 0; tries < 16; ++tries)
+        {
+            auto& s = g.steps[r.range (0, g.length - 1)];
+            if (! s.on) continue;
+            s.roll = s.roll > 1 ? 1 : (uint8_t) (r.chance (0.6f) ? 2 : (r.chance (0.6f) ? 3 : 4));
+            return;
         }
     }
 

@@ -84,18 +84,24 @@ public:
                 if ((k & 1) == 1 && l != Kick) late += 0.25 * std::min (1.0f, swing + settings.styleRef (st.style).swing + st.swingMod);
                 if (l == Stab) late += st.stabDrift;
 
-                const double t = (double) k + late;
-                if (t < p0 || t >= p1) continue;
-                if (n >= kMaxEvents) return n;
+                // en rulle delar steget i 2–4 slag; varje slag lite svagare, sista lite starkare igen
+                const int roll = std::clamp ((int) s.roll, 1, 4);
+                for (int j = 0; j < roll; ++j)
+                {
+                    const double t = (double) k + late + (double) j / roll * (1.0 - std::min (0.5, late));
+                    if (t < p0 || t >= p1) continue;
+                    if (n >= kMaxEvents) return n;
 
-                Event e;
-                e.offset = std::clamp ((int) ((t - p0) / stepsPerSample), 0, tp.numSamples - 1);
-                e.lane = l;
-                e.accent = s.accent;
-                e.vel = velocityFor (l, s, st);
-                e.note = noteFor (l, s, st);
-                e.gate = (int) (gateSteps (l, s) / stepsPerSample);
-                out[n++] = e;
+                    Event e;
+                    e.offset = std::clamp ((int) ((t - p0) / stepsPerSample), 0, tp.numSamples - 1);
+                    e.lane = l;
+                    e.accent = s.accent && j == 0;
+                    const float rv = roll == 1 ? 1.0f : (j == roll - 1 ? 0.9f : 1.0f - 0.22f * (float) j);
+                    e.vel = std::clamp (velocityFor (l, s, st) * rv, 0.05f, 1.0f);
+                    e.note = noteFor (l, s, st);
+                    e.gate = (int) (gateSteps (l, s) / roll / stepsPerSample);
+                    out[n++] = e;
+                }
             }
         }
 
