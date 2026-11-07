@@ -93,6 +93,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
                                                   AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " BPM"; })));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "spela", 1 }, "SPELA", false));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "midiUt", 1 }, "MIDI UT", true));
+    // Egna utgångar per spår. AV = allt i huvudutgången, även när DAW:en (t.ex. Bitwig) slår på alla utgångar själv
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "multiUt", 1 }, "MULTI UT", false));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "kanaler", 1 }, "MIDI-KANALER",
                                                    StringArray { String::fromUTF8 ("GM (trummor 10)"), String::fromUTF8 ("ETT PER SPÅR") }, 1));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "evighet", 1 }, "EVIGHET", true));
@@ -458,12 +460,15 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     auto mainBuf = getBusBuffer (buffer, false, 0);
     auto* outL = mainBuf.getWritePointer (0);
     auto* outR = mainBuf.getNumChannels() > 1 ? mainBuf.getWritePointer (1) : nullptr;
-    // EGNA UTGÅNGAR: spår vars buss är påslagen i värden går ut där i stället för i mixen
+    // EGNA UTGÅNGAR: bara när MULTI UT är på. Bitwig slår på alla utgångar själv, och då
+    // skulle annars alla spår lämna huvudutgången och KOLV bli tyst.
     float* dirL[kLanes] {};
     float* dirR[kLanes] {};
+    const bool multi = apvts.getRawParameterValue ("multiUt")->load() > 0.5f;
     for (int l = 0; l < kLanes; ++l)
     {
         engines.direct[(size_t) l] = false;
+        if (! multi) { if (l + 1 < getBusCount (false) && getBus (false, l + 1)->isEnabled()) getBusBuffer (buffer, false, l + 1).clear(); continue; }
         if (l + 1 >= getBusCount (false)) continue;
         auto* bus = getBus (false, l + 1);
         if (bus == nullptr || ! bus->isEnabled() || bus->getNumberOfChannels() < 2) continue;

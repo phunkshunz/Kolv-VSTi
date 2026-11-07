@@ -156,7 +156,7 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
     kanaler.setTooltip (u8 ("MIDI UT: GM-kanaler eller ett spår per kanal (KICK 1 ... STAB 6)."));
     for (auto* b : { &stil, &fras, &langd, &rot, &kanaler, &kit }) addAndMakeVisible (*b);
 
-    for (auto* b : { &energiAuto, &spela, &midiUt, &evighet, &stilVandring, &tonVandring })
+    for (auto* b : { &energiAuto, &spela, &midiUt, &multiUt, &evighet, &stilVandring, &tonVandring })
     {
         b->setClickingTogglesState (true);
         addAndMakeVisible (*b);
@@ -164,6 +164,8 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
     energiAutoAtt   = std::make_unique<BtnAtt> (s, "energiAuto", energiAuto);
     spelaAtt        = std::make_unique<BtnAtt> (s, "spela", spela);
     midiUtAtt       = std::make_unique<BtnAtt> (s, "midiUt", midiUt);
+    multiUtAtt      = std::make_unique<BtnAtt> (s, "multiUt", multiUt);
+    multiUt.setTooltip (u8 ("PÅ: varje spår får egen utgång i DAW:en (KICK, HAT ...). AV: allt i huvudutgången."));
     evighetAtt      = std::make_unique<BtnAtt> (s, "evighet", evighet);
     stilVandringAtt = std::make_unique<BtnAtt> (s, "stilVandring", stilVandring);
     tonVandringAtt  = std::make_unique<BtnAtt> (s, "tonVandring", tonVandring);
@@ -367,7 +369,7 @@ KolvPanel::~KolvPanel()
 // ---------------- demo ----------------
 void KolvPanel::setupDemo()
 {
-    std::vector<juce::Component*> l { &seed, &dice, &kitDice, &kit, &rot, &fras, &langd, &kanaler, &pump, &midiUt, &evighet, &stilVandring,
+    std::vector<juce::Component*> l { &seed, &dice, &kitDice, &kit, &rot, &fras, &langd, &kanaler, &pump, &midiUt, &multiUt, &evighet, &stilVandring,
                                       &tonVandring, &learnBtn, &gillaBtn, &angraBtn, &exportBtn, &gnistaBtn, &banorDice,
                                       &skev, &ekoFb, &ekoTon, &ekoNiv, &ekoTid, &muller, &tryck, &morker };
     for (int i = 0; i < kolv::kLanes; ++i)
@@ -434,7 +436,7 @@ void KolvPanel::showTab (int t)
         tabBtn[(size_t) i].setColour (juce::TextButton::buttonColourId, i == tab ? sodiumDk : raised);
     const bool d = tab == 0, b = tab == 1, st = tab == 2;
     for (juce::Component* c : std::initializer_list<juce::Component*> { &seed, &kaos, &svaj, &energi, &svang, &pump, &volym, &dice, &stil, &fras, &langd, &rot, &kanaler, &kit,
-                                &kitDice, &energiAuto, &midiUt, &evighet, &stilVandring, &tonVandring, &learnBtn, &gillaBtn, &angraBtn, &exportBtn,
+                                &kitDice, &energiAuto, &midiUt, &multiUt, &evighet, &stilVandring, &tonVandring, &learnBtn, &gillaBtn, &angraBtn, &exportBtn,
                                 &bibBtn, &bibMenuBtn, &betoning })
         c->setVisible (d);
     tempo.setVisible (d && proc.isStandalone());
@@ -1135,9 +1137,16 @@ void KolvPanel::resized()
 
     c.removeFromLeft (16);
     auto toggles = c.removeFromLeft (140);
-    for (auto* b : { &evighet, &stilVandring, &tonVandring, &midiUt })
+    for (auto* b : { &evighet, &stilVandring, &tonVandring })
     {
         b->setBounds (toggles.removeFromTop (28).reduced (0, 2));
+        toggles.removeFromTop (4);
+    }
+    {
+        auto line = toggles.removeFromTop (28).reduced (0, 2);
+        midiUt.setBounds (line.removeFromLeft (line.getWidth() / 2 - 2));
+        line.removeFromLeft (4);
+        multiUt.setBounds (line);
         toggles.removeFromTop (4);
     }
     {

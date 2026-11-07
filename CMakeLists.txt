@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(KOLV VERSION 1.5.0)
+project(KOLV VERSION 1.5.1)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -107,6 +107,13 @@ endif()
 # Testverktyg: cmake -B build -DKOLV_TESTS=ON (panelbild utan fönster)
 option(KOLV_TESTS "Bygg testverktygen" OFF)
 if(KOLV_TESTS)
+    juce_add_console_app(KolvTest PRODUCT_NAME "KolvTest")
+    target_sources(KolvTest PRIVATE tests/plugin_test.cpp src/PluginProcessor.cpp src/PluginEditor.cpp src/SampleLib.cpp)
+    target_include_directories(KolvTest PRIVATE src)
+    target_compile_definitions(KolvTest PRIVATE JUCE_ALSA=0 JUCE_JACK=0 JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+        JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Name="KOLV" JucePlugin_IsSynth=1 KOLV_TEST_UNLOCKED=1
+        JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XRENDER=0 JUCE_USE_XSHM=0)
+    target_link_libraries(KolvTest PRIVATE KolvData juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(KolvSnapshot PRODUCT_NAME "KolvSnapshot")
     target_sources(KolvSnapshot PRIVATE tests/gui_snapshot.cpp src/PluginProcessor.cpp src/PluginEditor.cpp src/SampleLib.cpp)
     target_include_directories(KolvSnapshot PRIVATE src)

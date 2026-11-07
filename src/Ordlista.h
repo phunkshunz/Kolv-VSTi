@@ -278,5 +278,6 @@ inline constexpr Par kOrdlista[] =
     { "Färdiga gung: ställer in DRAG, LUFT, OTAKT, TRÖGHET och BANA på en gång.", "Ready-made grooves: set DRAG, SPACE, OFF-TIME, INERTIA and ORBIT at once." },
     { "GUNG: ", "GROOVE: " }, { "RAK", "STRAIGHT" }, { "KÖLNSKOLAN", "COLOGNE SCHOOL" }, { "MIKROFUNK", "MICRO FUNK" }, { "PERFEKT OTAKT", "PERFECT OFF-TIME" },
     { "DRAGSPEL", "ACCORDION DRAG" }, { "STUDIODUB", "STUDIO DUB" },
+    { "MULTI UT", "MULTI OUT" }, { "PÅ: varje spår får egen utgång i DAW:en (KICK, HAT ...). AV: allt i huvudutgången.", "ON: every track gets its own output in the DAW (KICK, HAT ...). OFF: everything in the main output." },
 };
 } // namespace sprak

@@ -119,6 +119,12 @@ jobs:
       - name: Bygg
         run: cmake --build build --config Release --target Kolv_VST3 Kolv_LV2 -j 4
 
+      - name: Plugintest (som Bitwig, alla utgångar på)
+        run: |
+          cmake -B build -DKOLV_TESTS=ON
+          cmake --build build --config Release --target KolvTest -j 4
+          ./build/KolvTest_artefacts/Release/KolvTest
+
       - name: Paketera
         run: |
           mkdir -p dist/KOLV
