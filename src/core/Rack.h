@@ -220,6 +220,7 @@ public:
                         active (x.lane)->setPitchOffset (basePitch[(size_t) x.lane] + x.detune);
                         detuned[(size_t) x.lane] = x.detune != 0.0f;
                     }
+                    if (x.decayMul != 1.0f) active (x.lane)->setNextDecay (x.decayMul);
                     active (x.lane)->trigger (x.note, x.vel, x.accent, x.gate);
                 }
                 if (x.lane == Kick) pumpTrigger = true;

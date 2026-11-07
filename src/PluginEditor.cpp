@@ -1039,6 +1039,7 @@ void KolvPanel::paintLanes (juce::Graphics& g, juce::Rectangle<int> r)
 
         const uint32_t cmask = proc.live.condMask[(size_t) l].load (std::memory_order_relaxed);
         const uint32_t rmask = proc.live.rollMask[(size_t) l].load (std::memory_order_relaxed);
+        const uint32_t lmask = proc.live.lockMask[(size_t) l].load (std::memory_order_relaxed);
         auto grid = gridAreas[(size_t) l].reduced (0, 12).toFloat();
         const float cell = grid.getWidth() / (float) juce::jmax (16, len);
         const int cur = playing ? (int) (gstep % len) : -1;
@@ -1059,6 +1060,12 @@ void KolvPanel::paintLanes (juce::Graphics& g, juce::Rectangle<int> r)
                 // villkor: bara nedre halvan fylld (spelar bara ibland)
                 if (cnd) { g.drawRoundedRectangle (in, 2.0f, 1.2f); g.fillRoundedRectangle (in.withTrimmedTop (in.getHeight() * 0.5f), 2.0f); }
                 else g.fillRoundedRectangle (in, 2.0f);
+                // steglås: en liten prick i hörnet (egen ton, längd eller ljud)
+                if ((lmask >> i) & 1u)
+                {
+                    g.setColour (text);
+                    g.fillEllipse (in.getRight() - 6.0f, in.getY() + 2.0f, 4.0f, 4.0f);
+                }
                 // rulle: tunna streck över steget
                 if (rl)
                 {

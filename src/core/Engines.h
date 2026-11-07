@@ -73,6 +73,7 @@ public:
     virtual void setMacro (int index, float value01) noexcept = 0; // 0 = öppenhet, 1..3 motorspecifika
     virtual void setTempo (double /*bpm*/) noexcept {}
     virtual void setPitchOffset (float /*semitones*/) noexcept {} // BANOR: Ton (sampelmotorn)
+    virtual void setNextDecay (float /*mul*/) noexcept {}          // STEGLÅS: längd för nästa slag
     virtual void render (float* L, float* R, int n) noexcept = 0;  // ADDERAR in
 };
 

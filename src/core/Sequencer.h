@@ -18,6 +18,7 @@ struct Event
     bool accent = false;
     int gate = 0;       // längd i sampel
     float detune = 0.0f; // SVAJ: halvtoner för just det här slaget (sampelmotorn)
+    float decayMul = 1.0f; // STEGLÅS: längd gånger
 };
 
 constexpr int kMaxEvents = 256;
@@ -136,6 +137,9 @@ public:
                     e.note = noteFor (l, s, st);
                     e.gate = (int) (gateSteps (l, s) / roll / stepsPerSample);
                     e.detune = detuneFor (l, k, idx);
+                    if (s.lock & 1) e.detune += (float) s.lockPitch;
+                    if (s.lock & 2) e.decayMul = s.lockDecay;
+                    if (s.lock & 4) { e.accent = true; if (l == Hat) e.note = 46; }
                     if (l == Stab) e.note += stabShift (k);
                     out[n++] = e;
                 }

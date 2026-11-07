@@ -55,6 +55,10 @@ struct Step
     int8_t note = 0;     // halvtoner från grundton (bas, perc)
     uint8_t roll = 1;    // 1 = ett slag, 2–4 = rulle inom steget
     uint8_t cond = 0;    // VILLKOR: 0 alltid, 1 = 1:2, 2 = 2:2, 3 = 4:4, 4 = bara i fill, 5 = aldrig i fill
+    // STEGLÅS: bit 1 = egen ton, bit 2 = egen längd, bit 4 = alternativt ljud
+    uint8_t lock = 0;
+    int8_t lockPitch = 0;      // halvtoner
+    float lockDecay = 1.0f;    // längd gånger
 };
 
 inline const char* condName (int c) noexcept
@@ -625,6 +629,13 @@ private:
             return;
         }
 
+        // steglås: ett steg får egen ton, egen längd eller kitets andra ljud
+        if ((lane == Hat || lane == Click || lane == Perc) && r.chance (0.2f * (0.3f + kaos)))
+        {
+            toggleLock (g, r, lane);
+            return;
+        }
+
         // villkor: ett steg börjar spela bara varannan takt, var fjärde, eller bara i fills
         if (lane != Kick && lane != Bass && r.chance (0.22f * (0.3f + kaos)))
         {
@@ -720,6 +731,21 @@ private:
                 s.on = false;
                 return;
             }
+        }
+    }
+
+    static void toggleLock (LaneGenome& g, Rng& r, int lane) noexcept
+    {
+        for (int tries = 0; tries < 16; ++tries)
+        {
+            auto& s = g.steps[r.range (0, g.length - 1)];
+            if (! s.on) continue;
+            if (s.lock != 0 && r.chance (0.5f)) { s.lock = 0; s.lockPitch = 0; s.lockDecay = 1.0f; return; }
+            const int kind = r.range (0, lane == Click ? 1 : 2);
+            if (kind == 0) { static const int8_t p[] = { -12, -7, -5, -2, 3, 7 }; s.lock |= 1; s.lockPitch = p[r.range (0, 5)]; }
+            else if (kind == 1) { static const float d[] = { 0.3f, 0.5f, 1.8f, 2.6f }; s.lock |= 2; s.lockDecay = d[r.range (0, 3)]; }
+            else s.lock |= 4;
+            return;
         }
     }
 

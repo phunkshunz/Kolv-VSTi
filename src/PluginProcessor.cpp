@@ -555,17 +555,19 @@ void KolvProcessor::publishLiveView (long globalStep)
     const auto& st = seq.now();
     for (int l = 0; l < kLanes; ++l)
     {
-        uint32_t mask = 0, cmask = 0, rmask = 0;
+        uint32_t mask = 0, cmask = 0, rmask = 0, lmask = 0;
         const auto& g = st.lanes[l];
         for (int i = 0; i < g.length && i < 32; ++i)
         {
             if (g.steps[i].on) mask |= (1u << i);
             if (g.steps[i].on && g.steps[i].cond != 0) cmask |= (1u << i);
             if (g.steps[i].on && g.steps[i].roll > 1) rmask |= (1u << i);
+            if (g.steps[i].on && g.steps[i].lock != 0) lmask |= (1u << i);
         }
         live.mask[(size_t) l].store (mask, std::memory_order_relaxed);
         live.condMask[(size_t) l].store (cmask, std::memory_order_relaxed);
         live.rollMask[(size_t) l].store (rmask, std::memory_order_relaxed);
+        live.lockMask[(size_t) l].store (lmask, std::memory_order_relaxed);
         live.length[(size_t) l].store (g.length, std::memory_order_relaxed);
         live.active[(size_t) l].store (st.active[l], std::memory_order_relaxed);
     }

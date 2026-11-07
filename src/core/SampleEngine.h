@@ -66,6 +66,7 @@ public:
     void setMacro (int i, float v) noexcept override { if (i >= 0 && i < 4) m[i] = v; }
     void setTempo (double bpm) noexcept override { beatSec = 60.0f / (float) std::clamp (bpm, 40.0, 300.0); }
     void setPitchOffset (float st) noexcept override { pitchOffset = st; }
+    void setNextDecay (float mul) noexcept override { nextDecay = mul; }
 
     void trigger (int note, float vel, bool accent, int gateSamples) noexcept override
     {
@@ -109,7 +110,8 @@ public:
         const float decaySec = role == SampleRole::Kick ? lerp (0.18f, 1.6f, o)
                              : role == SampleRole::Bass ? lerp (0.12f, 1.2f, o)
                                                         : lerp (0.07f, 2.5f, o * o);
-        v.decay = decayCoef (decaySec, sr);
+        v.decay = decayCoef (decaySec * std::clamp (nextDecay, 0.1f, 4.0f), sr);
+        nextDecay = 1.0f;
         v.release = decayCoef (role == SampleRole::Bass ? 0.04f : 0.12f, sr);
         v.fade = decayCoef (0.003f, sr);
     }
@@ -225,7 +227,7 @@ private:
     SampleRole role;
     std::atomic<const SampleData*> main { nullptr }, accentAlt { nullptr };
     Voice voices[6];
-    float sr = 44100.0f, m[4] = { 0.5f, 0.5f, 0.5f, 0.3f }, beatSec = 60.0f / 126.0f, pitchOffset = 0.0f;
+    float sr = 44100.0f, m[4] = { 0.5f, 0.5f, 0.5f, 0.3f }, beatSec = 60.0f / 126.0f, pitchOffset = 0.0f, nextDecay = 1.0f;
     Svf f1L, f1R, fbHp, fbLp, fbHp2, fbLp2;
     std::vector<float> bufL, bufR;
     int w = 0;
