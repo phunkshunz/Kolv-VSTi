@@ -162,6 +162,13 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
         addAndMakeVisible (b);
         lockAtt[(size_t) i] = std::make_unique<BtnAtt> (s, "las" + juce::String (i), b);
 
+        auto& lb = lenBox[(size_t) i];
+        lb.addItem ("AUTO", 1);
+        for (int n = 3; n <= 32; ++n) lb.addItem (juce::String (n), n - 1);
+        lb.setTooltip (u8 ("Spårets längd i steg. Olika längder på olika spår glider isär och möts igen: polyrytmik. AUTO = stilen bestämmer."));
+        addAndMakeVisible (lb);
+        lenAtt[(size_t) i] = std::make_unique<BoxAtt> (s, "len" + juce::String (i), lb);
+
         auto& k = levelKnob[(size_t) i];
         k.attach (s, "lvl" + juce::String (i), "NIV");
         k.setAccent (laneColour (i));
@@ -737,6 +744,8 @@ void KolvPanel::resized()
         row.removeFromRight (8);
         row.removeFromLeft (64);
         lockBtn[(size_t) i].setBounds (row.removeFromLeft (44).withSizeKeepingCentre (44, 22));
+        row.removeFromLeft (4);
+        lenBox[(size_t) i].setBounds (row.removeFromLeft (62).withSizeKeepingCentre (62, 22));
         row.removeFromLeft (8);
         gridAreas[(size_t) i] = row;
     }

@@ -143,6 +143,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { laneId ("ton", i), 1 }, nm + " TON", NormalisableRange<float> (-24.0f, 12.0f, 0.1f), 0.0f,
                                                       AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return (v > 0.05f ? "+" : "") + String (v, 1) + " st"; })));
         l.add (std::make_unique<AudioParameterBool> (ParameterID { laneId ("las", i), 1 }, nm + String::fromUTF8 (" LÅS"), false));
+        {
+            StringArray lens { "AUTO" };
+            for (int n = 3; n <= 32; ++n) lens.add (String (n));
+            l.add (std::make_unique<AudioParameterChoice> (ParameterID { laneId ("len", i), 1 }, nm + String::fromUTF8 (" LÄNGD"), lens, 0));
+        }
     }
     return l;
 }
@@ -161,6 +166,7 @@ KolvProcessor::KolvProcessor()
     {
         pLevel[(size_t) i] = apvts.getRawParameterValue (laneId ("lvl", i));
         pTon[(size_t) i] = apvts.getRawParameterValue (laneId ("ton", i));
+        pLen[(size_t) i] = apvts.getRawParameterValue (laneId ("len", i));
         pLock[(size_t) i] = apvts.getRawParameterValue (laneId ("las", i));
         pEko[(size_t) i] = apvts.getRawParameterValue (laneId ("eko", i));
     }
@@ -221,6 +227,7 @@ Settings KolvProcessor::buildSettings()
     s.styleWander = pStilVandring->load() > 0.5f;
     s.keyWander = pTonVandring->load() > 0.5f;
     for (int i = 0; i < kLanes; ++i) s.locked[i] = pLock[(size_t) i]->load() > 0.5f;
+    for (int i = 0; i < kLanes; ++i) { const int c = juce::roundToInt (pLen[(size_t) i]->load()); s.laneLen[i] = c > 0 ? c + 2 : 0; }
 
     const int li = learnedIdx.load();
     s.custom = li >= 0 ? &learned[li].style : nullptr;

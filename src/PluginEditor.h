@@ -65,6 +65,8 @@ private:
 
     std::array<juce::TextButton, kolv::kLanes> lockBtn;
     std::array<std::unique_ptr<BtnAtt>, kolv::kLanes> lockAtt;
+    std::array<juce::ComboBox, kolv::kLanes> lenBox;
+    std::array<std::unique_ptr<BoxAtt>, kolv::kLanes> lenAtt;
     std::array<Knob, kolv::kLanes> levelKnob, ekoKnob, tonKnob;
 
     // flikar: 0 DIRIGENT, 1 BANOR, 2 STÖK

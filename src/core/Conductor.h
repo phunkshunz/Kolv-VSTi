@@ -104,6 +104,7 @@ struct Settings
     bool styleWander = true; // stilen glider vidare mellan bågar (bara när STIL = AUTO)
     bool keyWander = true;   // grundtonen vandrar mellan bågar
     bool locked[kLanes] = {};
+    int laneLen[kLanes] = {};  // LÄNGD per spår: 0 = AUTO (stilen bestämmer), annars 3..32 steg (polymeter)
 
     const Style* custom = nullptr;  // LÄRD stil (ägs av pluginet)
     uint32_t customVersion = 0;
@@ -455,6 +456,15 @@ private:
         }
         if (bar >= state.cutUntil) state.cutLane = -1;
 
+        // LÄNGD: spår med egen längd hålls på den, mönstret upprepas för att fylla ut
+        for (int l = 0; l < kLanes; ++l)
+        {
+            const int L = used.laneLen[l];
+            if (L < 3) continue;
+            if (state.lanes[l].length != L) fitLength (state.lanes[l], L);
+            if (base[l].length != L) fitLength (base[l], L);
+        }
+
         // Aktiva spår styrs av energi
         const bool drop = ph == Phase::Drop;
         state.active[Kick]  = ! drop && e > 0.12f;
@@ -748,8 +758,19 @@ private:
         }
     }
 
+    // som resize, men när spåret blir längre upprepas mönstret i stället för att lämna tomt
+    static void fitLength (LaneGenome& g, int newLen) noexcept
+    {
+        newLen = std::clamp (newLen, 3, kMaxSteps);
+        const int old = std::max (1, g.length);
+        for (int i = old; i < newLen; ++i) g.steps[i] = g.steps[i % old];
+        g.length = newLen;
+        if (g.count() == 0) { g.steps[0].on = true; g.steps[0].vel = 90; }
+    }
+
     void changeLength (LaneGenome& g, Rng& r, int lane) const noexcept
     {
+        if (used.laneLen[lane] >= 3) return;   // användaren har bestämt längden
         const int row = lane == Hat ? 0 : (lane == Click ? 1 : (lane == Perc ? 2 : -1));
         if (row < 0) return;
         int opts[4], n = 0;
