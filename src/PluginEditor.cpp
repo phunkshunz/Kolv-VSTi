@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "UserLib.h"
+#include "KickVerk.h"
 #include "Sprak.h"
 
 using namespace KolvColours;
@@ -119,6 +120,24 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
     similarBtn.setButtonText ("LIKNANDE");
     similarBtn.setTooltip (u8 ("Samma stil och kit, nytt mönster."));
     similarBtn.onClick = [this] { setStatus (proc.similarIdea()); refreshSlots(); };
+    provaBtn.setTooltip (u8 ("PROVA: gör en variant (B) av det som spelar (A). Tryck igen för att växla A/B."));
+    provaBtn.onClick = [this] { setStatus (proc.startTrial()); refreshTrial(); refreshSlots(); };
+    keepBtn.setButtonText (juce::String::fromUTF8 ("\xe2\x9c\x93"));
+    keepBtn.setTooltip (u8 ("Behåll det som spelar"));
+    keepBtn.onClick = [this] { setStatus (proc.keepTrial()); refreshTrial(); refreshSlots(); };
+    backBtn.setButtonText (juce::String::fromUTF8 ("\xe2\x9c\x95"));
+    backBtn.setTooltip (u8 ("Tillbaka till A"));
+    backBtn.onClick = [this] { setStatus (proc.revertTrial()); refreshTrial(); refreshSlots(); };
+    morfSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    morfSlider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    morfSlider.setRange (0.0, 1.0, 0.0);
+    morfSlider.setValue (1.0, juce::dontSendNotification);
+    morfSlider.setTooltip (u8 ("MORF: från A (vänster) till B (höger). Rattarna glider, ljuden byts spår för spår, mönstret byter vid mitten."));
+    morfSlider.setColour (juce::Slider::trackColourId, cold);
+    morfSlider.onValueChange = [this] { proc.setMorph ((float) morfSlider.getValue()); refreshTrial(); };
+    morfSlider.onDragEnd = [this] { refreshSlots(); };
+    for (auto* c : std::initializer_list<juce::Component*> { &provaBtn, &keepBtn, &backBtn, &morfSlider }) addAndMakeVisible (c);
+    refreshTrial();
     prevBtn.setButtonText (u8 ("◀"));
     prevBtn.setTooltip (u8 ("Förra idén"));
     prevBtn.onClick = [this] { setStatus (proc.stepIdea (-1)); refreshSlots(); };
@@ -331,6 +350,7 @@ void KolvPanel::setupDemo()
     }
     for (auto& bp : banaPanels) l.push_back (bp.get());
     l.push_back (&bibBtn);
+    l.push_back (&provaBtn);
     l.push_back (&bibMenuBtn);
     demoLocked = l;
 
@@ -428,6 +448,115 @@ void KolvPanel::refreshSlots()
     }
 }
 
+// KICKVERKSTAD: sex rattar och kickens vågform. Ändringen hörs när man släpper ratten.
+class KickVerkPanel : public juce::Component
+{
+public:
+    KickVerkPanel (KolvProcessor& p, int laneIn, std::function<void()> changed) : proc (p), lane (laneIn), onChange (std::move (changed))
+    {
+        kolv::KickRecipe::fromSource (proc.laneSource (lane), recipe);
+        for (int i = 0; i < kolv::KickRecipe::kNum; ++i)
+        {
+            auto& sl = knobs[(size_t) i];
+            sl.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+            sl.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+            sl.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
+            sl.setRange (0.0, 1.0, 0.01);
+            sl.setValue (recipe[i], juce::dontSendNotification);
+            sl.setColour (juce::Slider::rotarySliderFillColourId, KolvColours::sodium);
+            sl.onValueChange = [this, i] { recipe[i] = (float) knobs[(size_t) i].getValue(); redraw(); };
+            sl.onDragEnd = [this] { apply(); };
+            sl.setDoubleClickReturnValue (true, kolv::KickRecipe()[i]);
+            addAndMakeVisible (sl);
+        }
+        slumpa.setButtonText (sprak::trU ("SLUMPA"));
+        slumpa.onClick = [this]
+        {
+            recipe = kolv::KickWorkshop::random (juce::Random::getSystemRandom());
+            for (int i = 0; i < kolv::KickRecipe::kNum; ++i) knobs[(size_t) i].setValue (recipe[i], juce::dontSendNotification);
+            redraw();
+            apply();
+        };
+        addAndMakeVisible (slumpa);
+        setSize (420, 230);
+        redraw();
+        if (! proc.laneSource (lane).startsWith ("verk:")) apply();
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        using namespace KolvColours;
+        g.fillAll (ground);
+        g.setColour (sodium);
+        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+        g.drawText (sprak::trU ("KICKVERKSTAD"), 12, 8, 200, 16, juce::Justification::centredLeft);
+        g.setColour (muted);
+        g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 10.0f, juce::Font::plain));
+        g.drawText (juce::String (juce::roundToInt (recipe.topHz())) + " > " + juce::String (juce::roundToInt (recipe.bottomHz())) + " Hz  ·  "
+                        + juce::String (juce::roundToInt (recipe.lengthSec() * 1000.0f)) + " ms",
+                    200, 8, 208, 16, juce::Justification::centredRight);
+        // vågformen
+        auto w = wave.toFloat();
+        g.setColour (line2);
+        g.drawRect (w, 1.0f);
+        if (! shape.empty())
+        {
+            juce::Path pth;
+            const float mid = w.getCentreY(), hh = w.getHeight() * 0.45f;
+            for (size_t i = 0; i < shape.size(); ++i)
+            {
+                const float x = w.getX() + w.getWidth() * (float) i / (float) (shape.size() - 1);
+                const float y = mid - shape[i] * hh;
+                if (i == 0) pth.startNewSubPath (x, y); else pth.lineTo (x, y);
+            }
+            g.setColour (text);
+            g.strokePath (pth, juce::PathStrokeType (1.0f));
+        }
+        g.setColour (muted);
+        g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
+        for (int i = 0; i < kolv::KickRecipe::kNum; ++i)
+            g.drawText (sprak::trU (kolv::KickRecipe::nameOf (i)), knobs[(size_t) i].getBounds().translated (0, 46).withHeight (12), juce::Justification::centred);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (12);
+        r.removeFromTop (20);
+        wave = r.removeFromTop (80);
+        r.removeFromTop (8);
+        auto row = r.removeFromTop (46);
+        const int kw = (row.getWidth() - 70) / kolv::KickRecipe::kNum;
+        for (auto& k : knobs) k.setBounds (row.removeFromLeft (kw).withSizeKeepingCentre (44, 44));
+        slumpa.setBounds (row.removeFromRight (64).withSizeKeepingCentre (64, 24));
+    }
+
+private:
+    void redraw()
+    {
+        kolv::SampleData d;
+        kolv::KickWorkshop::render (recipe, d, 12000.0);   // grov förhandsvisning
+        shape.assign (300, 0.0f);
+        const int n = juce::jmin (d.length(), 12000);      // första sekunden
+        for (int i = 0; i < n; ++i) { auto& v = shape[(size_t) (i * 300 / juce::jmax (1, n))]; v = std::abs (d.L[(size_t) i]) > std::abs (v) ? d.L[(size_t) i] : v; }
+        repaint();
+    }
+    void apply()
+    {
+        if (proc.rack.isLoaded (lane)) proc.rack.unload (lane);
+        proc.setLaneSource (lane, recipe.toSource());
+        if (onChange) onChange();
+    }
+
+    KolvProcessor& proc;
+    int lane;
+    std::function<void()> onChange;
+    kolv::KickRecipe recipe;
+    std::array<juce::Slider, kolv::KickRecipe::kNum> knobs;
+    juce::TextButton slumpa;
+    juce::Rectangle<int> wave;
+    std::vector<float> shape;
+};
+
 void KolvPanel::slotMenu (int lane)
 {
     auto& lib = kolv::SampleLibrary::get();
@@ -447,6 +576,7 @@ void KolvPanel::slotMenu (int lane)
         m.addSubMenu (u8 ("Gamla KOLV-synten"), old);
     }
     m.addItem (12, u8 ("Slumpa ett nytt ljud av samma sort"));
+    if (lane == kolv::Kick || lane == kolv::Perc) m.addItem (15, u8 ("KICKVERKSTAD..."), true, ! loaded && src.startsWith ("verk:"));
     m.addItem (13, u8 ("Liknande ljud"), ! loaded && ! src.startsWith ("kolv:") && src != "synt");
     const auto mine = kolv::UserLibrary::get().idsIn (lane);
     {
@@ -495,6 +625,12 @@ void KolvPanel::slotMenu (int lane)
         }
         if (r == 13) { likeBtn[(size_t) lane].triggerClick(); return; }
         if (r == 14) { chooseLibrary(); return; }
+        if (r == 15)
+        {
+            auto panel = std::make_unique<KickVerkPanel> (proc, lane, [this] { refreshSlots(); });
+            juce::CallOutBox::launchAsynchronously (std::move (panel), slotBtn[(size_t) lane].getScreenBounds(), nullptr);
+            return;
+        }
         if (r >= 5000 && r - 5000 < mine.size())
         {
             backToSound();
@@ -708,6 +844,17 @@ void KolvPanel::doExport()
 }
 
 // ---------------- tid ----------------
+void KolvPanel::refreshTrial()
+{
+    const bool t = proc.trialActive();
+    provaBtn.setButtonText (t ? (proc.morphPos() >= 0.5f ? "B > A" : "A > B") : "PROVA");
+    provaBtn.setColour (juce::TextButton::buttonColourId, t ? KolvColours::coldDk : KolvColours::raised);
+    keepBtn.setVisible (t);
+    backBtn.setVisible (t);
+    morfSlider.setVisible (t);
+    if (t && ! morfSlider.isMouseButtonDown()) morfSlider.setValue (proc.morphPos(), juce::dontSendNotification);
+}
+
 void KolvPanel::chooseLibrary()
 {
     auto& u = kolv::UserLibrary::get();
@@ -765,6 +912,7 @@ void KolvPanel::timerCallback()
         refreshSlots();
     }
     angraBtn.setEnabled (proc.live.numPins.load() > 0);
+    if (blink % 5 == 0) refreshTrial();
     {
         auto& u = kolv::UserLibrary::get();
         const bool sc = u.scanning();
@@ -803,7 +951,7 @@ void KolvPanel::resized()
     headerArea = r.removeFromTop (64);
     logoArea = headerArea.withWidth (120);
     {
-        auto ideas = headerArea.withTrimmedLeft (120 + 342).withWidth (328).withSizeKeepingCentre (328, 40);
+        auto ideas = headerArea.withTrimmedLeft (120 + 342).withWidth (460).withSizeKeepingCentre (460, 40);
         ideaBtn.setBounds (ideas.removeFromLeft (100));
         ideas.removeFromLeft (5);
         similarBtn.setBounds (ideas.removeFromLeft (82).reduced (0, 4));
@@ -813,6 +961,15 @@ void KolvPanel::resized()
         prevBtn.setBounds (ideas.removeFromLeft (30).reduced (0, 4));
         ideas.removeFromLeft (3);
         nextBtn.setBounds (ideas.removeFromLeft (30).reduced (0, 4));
+        ideas.removeFromLeft (8);
+        auto trialRow = ideas.removeFromLeft (124);
+        auto top = trialRow.reduced (0, 4);
+        provaBtn.setBounds (top.removeFromLeft (64));
+        top.removeFromLeft (4);
+        keepBtn.setBounds (top.removeFromLeft (26));
+        top.removeFromLeft (4);
+        backBtn.setBounds (top.removeFromLeft (26));
+        morfSlider.setBounds (provaBtn.getX() - 4, trialRow.getBottom() - 2, 132, 14);
         buyBtn.setBounds (ideaBtn.getX(), ideaBtn.getY() + 4, similarBtn.getRight() - ideaBtn.getX(), ideaBtn.getHeight() - 8);
     }
     r.removeFromTop (8);

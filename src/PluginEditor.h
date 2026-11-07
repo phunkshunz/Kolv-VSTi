@@ -50,6 +50,9 @@ private:
 
     // idéer
     juce::TextButton ideaBtn, similarBtn, prevBtn, nextBtn, gnistaBtn;
+    juce::TextButton provaBtn { "PROVA" }, keepBtn, backBtn;
+    juce::Slider morfSlider;
+    void refreshTrial();
     std::array<DiceButton, kolv::kLanes> soundDice;
     std::array<juce::TextButton, kolv::kLanes> likeBtn;   // LIKNANDE: närmaste ljud i klang
     juce::TextButton bibBtn { "MITT BIBLIOTEK" }, bibMenuBtn { "..." };

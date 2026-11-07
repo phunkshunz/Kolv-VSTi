@@ -2,6 +2,7 @@
 #include "Licens.h"
 #include "PluginEditor.h"
 #include "UserLib.h"
+#include "KickVerk.h"
 
 using namespace kolv;
 
@@ -1075,7 +1076,8 @@ void KolvProcessor::refreshSounds()
             const auto pick = user.pick (l, (unsigned) bibSeed * 2654435761u + (unsigned) l * 40503u);
             if (pick.isNotEmpty()) name = pick;
         }
-        const SampleData* a = name.startsWith ("fil:") ? user.load (name) : lib.load (name);
+        const SampleData* a = name.startsWith ("fil:") ? user.load (name)
+                            : name.startsWith ("verk:") ? KickWorkshop::get().load (name) : lib.load (name);
         if (a == nullptr) // okänt namn (t.ex. från en äldre version): ta kitets ljud
         {
             name = juce::String::fromUTF8 (kitSampleFor (kit, l));
@@ -1122,6 +1124,7 @@ juce::String KolvProcessor::laneSoundName (int lane) const
              + " " + juce::String (parts[2].getIntValue() % 100);
     }
     if (applied[lane].startsWith ("fil:")) return UserLibrary::displayName (applied[lane]).toUpperCase();
+    if (applied[lane].startsWith ("verk:")) return juce::String::fromUTF8 ("KICKVERKSTAD");
     return SampleLibrary::displayName (applied[lane]);
 }
 
@@ -1134,6 +1137,11 @@ void KolvProcessor::shuffleLaneSound (int lane)
         auto parts = juce::StringArray::fromTokens (source[(size_t) lane], ":", "");
         const int recipe = r.nextFloat() < 0.3f ? r.nextInt (kNumAcidRecipes) : parts[1].getIntValue();
         setLaneSource (lane, "kolv:" + juce::String (recipe) + ":" + juce::String (1 + r.nextInt (999)));
+        return;
+    }
+    if (applied[lane].startsWith ("verk:"))
+    {
+        setLaneSource (lane, KickWorkshop::random (juce::Random::getSystemRandom()).toSource());
         return;
     }
     auto pool = shufflePool (lane);
@@ -1156,7 +1164,7 @@ void KolvProcessor::shuffleLaneSound (int lane)
 
 bool KolvProcessor::similarLaneSound (int lane)
 {
-    if (lane < 0 || lane >= kLanes || applied[lane].isEmpty() || applied[lane].startsWith ("kolv:")) return false;
+    if (lane < 0 || lane >= kLanes || applied[lane].isEmpty() || applied[lane].startsWith ("kolv:") || applied[lane].startsWith ("verk:")) return false;
     const auto id = UserLibrary::get().similar (lane, applied[lane], similarRng);
     if (id.isEmpty()) return false;
     setLaneSource (lane, id);
@@ -1405,6 +1413,97 @@ juce::String KolvProcessor::similarIdea()
     applyIdea (i);
     pushIdea (i);
     return describeIdea();
+}
+
+// ======================= PROVA =======================
+juce::String KolvProcessor::startTrial()
+{
+    if (isDemo) return juce::String::fromUTF8 ("Finns i fullversionen");
+    if (trial) return flipTrial();
+    trialA = captureIdea();
+    Idea b = trialA;
+    auto& r = juce::Random::getSystemRandom();
+    const int st = buildSettings().resolvedStyle();
+    if (b.stil == 0 && st < kNumStyles) b.stil = st + 1;
+    if (b.kit == 0 && kitNow >= 0) b.kit = kitNow + 1;
+    // varianten: nytt mönster, ofta ny sväng, ibland ett nytt ljud på ett spår
+    b.seed = 1 + r.nextInt (9999);
+    if (r.nextFloat() < 0.6f) b.svang = juce::jlimit (0.0f, 0.6f, b.svang + (r.nextFloat() - 0.4f) * 0.25f);
+    if (r.nextFloat() < 0.5f)
+    {
+        const int l = 1 + r.nextInt (kLanes - 1);
+        auto pool = shufflePool (l);
+        if (pool.size() > 0) b.src[(size_t) l] = pool[r.nextInt (pool.size())];
+    }
+    trial = true;
+    morph = 1.0f;
+    applyIdea (b);
+    if (r.nextFloat() < 0.35f) randomizeBanor();   // ibland även nya banor (de morfas mjukt)
+    trialB = captureIdea();
+    return juce::String::fromUTF8 ("PROVA: du hör B. A/B växlar, MORF glider mellan dem, ✓ behåller, ✕ går tillbaka.");
+}
+
+juce::String KolvProcessor::flipTrial()
+{
+    if (! trial) return {};
+    setMorph (morph >= 0.5f ? 0.0f : 1.0f);
+    return morph < 0.5f ? juce::String::fromUTF8 ("A: som det var") : juce::String::fromUTF8 ("B: varianten");
+}
+
+juce::String KolvProcessor::keepTrial()
+{
+    if (! trial) return {};
+    trial = false;
+    const auto now = captureIdea();
+    if (ideas.empty()) pushIdea (trialA);
+    else ideas[(size_t) ideaPos] = trialA;
+    pushIdea (now);
+    return juce::String::fromUTF8 ("Behållen. Den förra finns kvar bakom pilen.");
+}
+
+juce::String KolvProcessor::revertTrial()
+{
+    if (! trial) return {};
+    trial = false;
+    morph = 0.0f;
+    applyIdea (trialA);
+    return juce::String::fromUTF8 ("Tillbaka till A.");
+}
+
+// MORF: rattarna glider, ljuden byts spår för spår, mönstret och stilen byter vid mitten
+void KolvProcessor::setMorph (float x)
+{
+    if (! trial) return;
+    x = juce::jlimit (0.0f, 1.0f, x);
+    const bool crossedMid = (x >= 0.5f) != (morph >= 0.5f);
+    morph = x;
+    const auto& A = trialA;
+    const auto& B = trialB;
+    const auto& pick = x >= 0.5f ? B : A;
+    if (crossedMid || x == 0.0f || x == 1.0f)
+    {
+        setParam ("seed", (float) pick.seed);
+        setParam ("stil", (float) pick.stil);
+        setParam ("kit", (float) pick.kit);
+        setParam ("rot", (float) pick.rot);
+    }
+    setParam ("svang", A.svang + (B.svang - A.svang) * x);
+    bool srcChanged = false;
+    for (int l = 0; l < kLanes; ++l)
+    {
+        const auto& want = x > ((float) l + 0.5f) / (float) kLanes ? B.src[(size_t) l] : A.src[(size_t) l];
+        if (source[(size_t) l] != want) { source[(size_t) l] = want; srcChanged = true; }
+    }
+    for (size_t k = 0; k < A.extra.size() && k < B.extra.size(); ++k)
+    {
+        const auto& id = A.extra[k].first;
+        auto* prm = apvts.getParameter (id);
+        const float a = A.extra[k].second, b = B.extra[k].second;
+        if (a == b || prm == nullptr) continue;
+        const bool smooth = dynamic_cast<juce::AudioParameterFloat*> (prm) != nullptr;
+        setParam (id.toRawUTF8(), smooth ? a + (b - a) * x : (x >= 0.5f ? b : a));
+    }
+    if (srcChanged || crossedMid) refreshSounds();
 }
 
 juce::String KolvProcessor::stepIdea (int dir)

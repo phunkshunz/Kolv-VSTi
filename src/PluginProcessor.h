@@ -114,6 +114,15 @@ public:
     juce::String gnista();         // en oväntad förändring live (ljud, bana, eko, kit, kaos ...)
     juce::String similarIdea();    // ny seed, samma stil och kit
     juce::String stepIdea (int dir);
+
+    // PROVA: A = det som spelar, B = en variant. Växla, morfa, behåll eller gå tillbaka.
+    juce::String startTrial();
+    juce::String flipTrial();
+    juce::String keepTrial();
+    juce::String revertTrial();
+    void setMorph (float x);                 // 0 = A, 1 = B
+    bool trialActive() const noexcept { return trial; }
+    float morphPos() const noexcept { return morph; }
     int ideaPosition() const noexcept { return ideaPos; }
     int ideaCount() const noexcept { return (int) ideas.size(); }
 
@@ -207,6 +216,9 @@ private:
     void timerCallback() override;
     int wantedKit();
     Idea captureIdea() const;
+    Idea trialA, trialB;
+    bool trial = false;
+    float morph = 1.0f;
     void applyIdea (const Idea& idea);
     juce::String describeIdea() const;
     void pushIdea (const Idea& idea);
