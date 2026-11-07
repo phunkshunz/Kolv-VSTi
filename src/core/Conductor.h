@@ -54,7 +54,14 @@ struct Step
     float micro = 0.0f;  // fördröjning i steg (alltid sent — snubblar efter, landar alltid)
     int8_t note = 0;     // halvtoner från grundton (bas, perc)
     uint8_t roll = 1;    // 1 = ett slag, 2–4 = rulle inom steget
+    uint8_t cond = 0;    // VILLKOR: 0 alltid, 1 = 1:2, 2 = 2:2, 3 = 4:4, 4 = bara i fill, 5 = aldrig i fill
 };
+
+inline const char* condName (int c) noexcept
+{
+    static const char* n[] = { "", "1:2", "2:2", "4:4", "FILL", "!FILL" };
+    return n[std::clamp (c, 0, 5)];
+}
 
 struct LaneGenome
 {
@@ -144,6 +151,10 @@ struct BarState
     long cutUntil = -1;
     int density = 0;         // slag per takt (utom kick)
     int budget = 0;
+    // VILLKOR
+    int barInPhrase = 0;     // 0..fras-1
+    bool fill = false;       // sista takten i frasen: fill
+    bool preDrop = false;    // takten före ett dropp: virvelrulle
 };
 
 class Conductor
@@ -386,6 +397,14 @@ private:
         const float t = (float) (local - secs[si].startBar) / (float) std::max (1, secs[si].bars);
         const Phase ph = secs[si].phase;
         state.phase = ph;
+        // VILLKOR: frasens sista takt blir oftast en fill, takten före ett dropp en virvelrulle
+        state.barInPhrase = (int) (local % phrase);
+        {
+            Rng fr (hashOf (used.seed, (uint64_t) bar, 0xF111));
+            state.fill = state.barInPhrase == phrase - 1 && bar > 0 && fr.chance (0.45f + 0.5f * used.kaos);
+            state.preDrop = si + 1 < ns && secs[si + 1].phase == Phase::Drop && local + 1 == secs[si + 1].startBar;
+            if (state.preDrop) state.fill = true;
+        }
 
         const float e = used.energyAuto ? energyOf (ph, t) : std::clamp (used.energyManual, 0.0f, 1.0f);
         state.energy = e;
@@ -596,6 +615,13 @@ private:
             return;
         }
 
+        // villkor: ett steg börjar spela bara varannan takt, var fjärde, eller bara i fills
+        if (lane != Kick && lane != Bass && r.chance (0.22f * (0.3f + kaos)))
+        {
+            toggleCond (g, r);
+            return;
+        }
+
         // rullar: stilar med psykos i sig rullar oftare, och mer ju mer KAOS
         if ((lane == Hat || lane == Click || lane == Perc) && r.chance (gStyle->rolls * (0.35f + 0.65f * kaos)))
         {
@@ -684,6 +710,18 @@ private:
                 s.on = false;
                 return;
             }
+        }
+    }
+
+    static void toggleCond (LaneGenome& g, Rng& r) noexcept
+    {
+        for (int tries = 0; tries < 16; ++tries)
+        {
+            auto& s = g.steps[r.range (0, g.length - 1)];
+            if (s.cond != 0) { s.cond = 0; return; }
+            if (s.on) { static const uint8_t pick[] = { 1, 2, 3, 3, 5 }; s.cond = pick[r.range (0, 4)]; return; }
+            // ett tomt steg kan bli ett fill-slag
+            if (r.chance (0.5f)) { s = Step {}; s.on = true; s.vel = (uint8_t) r.range (70, 100); s.cond = 4; return; }
         }
     }
 

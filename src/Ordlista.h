@@ -215,5 +215,6 @@ inline constexpr Par kOrdlista[] =
     { "SVAJ", "SWAY" },
     { "Perc, click och hats får egna toner ur en mörk skala, varje fras kan byta tonart, och allt vandrar sakta som ett band. 0 = rakt.", "Perc, click and hats get their own notes from a dark scale, each phrase can change key, and everything drifts slowly like tape. 0 = straight." },
     { "Stäm spåret: ner till två oktaver under, upp till en över. Dubbelklick = noll.", "Tune the track: down two octaves, up one. Double-click = zero." },
+    { "VIRVEL FÖRE DROPP", "SNARE ROLL BEFORE DROP" },
 };
 } // namespace sprak

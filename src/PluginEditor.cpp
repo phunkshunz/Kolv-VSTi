@@ -944,6 +944,17 @@ void KolvPanel::paintHeader (juce::Graphics& g, juce::Rectangle<int> r)
     static const char* notes[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
     g.drawText (sprak::tr ("TAKT ") + juce::String (bar + 1) + "   ROT " + notes[((proc.live.root.load() % 12) + 12) % 12] + "m",
                 right, juce::Justification::topRight);
+    // VILLKOR: visar när en fill eller virvelrulle spelas
+    if (playing)
+    {
+        const int f = proc.live.fill.load();
+        if (f > 0)
+        {
+            g.setColour (f == 2 ? phaseColour ((int) kolv::Phase::Drop) : sodium);
+            g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+            g.drawText (f == 2 ? u8 ("VIRVEL FÖRE DROPP") : u8 ("FILL"), right.translated (0, 14), juce::Justification::topRight);
+        }
+    }
 }
 
 void KolvPanel::paintArc (juce::Graphics& g, juce::Rectangle<int> r)
@@ -1017,6 +1028,8 @@ void KolvPanel::paintLanes (juce::Graphics& g, juce::Rectangle<int> r)
             g.drawText (juce::String (len) + "/16", name.withTrimmedLeft (40), juce::Justification::centredLeft);
         }
 
+        const uint32_t cmask = proc.live.condMask[(size_t) l].load (std::memory_order_relaxed);
+        const uint32_t rmask = proc.live.rollMask[(size_t) l].load (std::memory_order_relaxed);
         auto grid = gridAreas[(size_t) l].reduced (0, 12).toFloat();
         const float cell = grid.getWidth() / (float) juce::jmax (16, len);
         const int cur = playing ? (int) (gstep % len) : -1;
@@ -1032,7 +1045,17 @@ void KolvPanel::paintLanes (juce::Graphics& g, juce::Rectangle<int> r)
                 auto fill = col.withAlpha (active ? 0.9f : 0.25f);
                 if (i == cur) fill = fill.brighter (0.4f + flash[(size_t) l]);
                 g.setColour (fill);
-                g.fillRoundedRectangle (c.reduced (2.0f, 3.0f), 2.0f);
+                const bool cnd = (cmask >> i) & 1u, rl = (rmask >> i) & 1u;
+                auto in = c.reduced (2.0f, 3.0f);
+                // villkor: bara nedre halvan fylld (spelar bara ibland)
+                if (cnd) { g.drawRoundedRectangle (in, 2.0f, 1.2f); g.fillRoundedRectangle (in.withTrimmedTop (in.getHeight() * 0.5f), 2.0f); }
+                else g.fillRoundedRectangle (in, 2.0f);
+                // rulle: tunna streck över steget
+                if (rl)
+                {
+                    g.setColour (ground.withAlpha (0.8f));
+                    for (int q = 1; q <= 2; ++q) g.fillRect (in.getX() + in.getWidth() * q / 3.0f - 0.6f, in.getY() + 2.0f, 1.2f, in.getHeight() - 4.0f);
+                }
             }
             if (i == cur)
             {

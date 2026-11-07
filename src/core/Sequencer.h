@@ -72,7 +72,41 @@ public:
                 if (! st.active[l]) continue;
                 const auto& g = st.lanes[l];
                 const int idx = (int) (k % g.length); // polymeter: löper över taktgränser
-                const Step& s = g.steps[idx];
+                Step s = g.steps[idx];
+                const int inBar = (int) (k % 16);
+
+                // VILLKOR på steget
+                if (s.on && s.cond != 0)
+                {
+                    const long b = bar;
+                    bool play = true;
+                    switch (s.cond)
+                    {
+                        case 1: play = (b & 1) == 0; break;
+                        case 2: play = (b & 1) == 1; break;
+                        case 3: play = (b & 3) == 3; break;
+                        case 4: play = st.fill; break;
+                        case 5: play = ! st.fill; break;
+                        default: break;
+                    }
+                    if (! play) s.on = false;
+                }
+
+                // FILL: andra halvan av frasens sista takt fylls med spöknoter och rullar
+                if (st.fill && inBar >= 8 && (l == Hat || l == Click || l == Perc))
+                {
+                    Rng f (hashOf (settings.seed, (uint64_t) k, (uint64_t) l + 555));
+                    const float kaosF = 0.3f + 0.7f * settings.kaos;
+                    if (! s.on && f.chance (0.3f * kaosF)) { s = Step {}; s.on = true; s.vel = (uint8_t) (52 + inBar * 2); }
+                    else if (s.on && s.roll == 1 && f.chance (0.4f * kaosF)) s.roll = (uint8_t) (inBar >= 14 ? 3 : 2);
+                }
+                // FÖRE DROPP: virvelrulle på click som växer genom andra halvan
+                if (st.preDrop && l == Click && inBar >= 8)
+                {
+                    s = Step {}; s.on = true;
+                    s.roll = (uint8_t) (inBar >= 14 ? 4 : (inBar >= 12 ? 3 : 2));
+                    s.vel = (uint8_t) std::clamp (50 + (inBar - 8) * 10, 40, 124);
+                }
                 if (! s.on) continue;
 
                 if (s.prob < 0.999f)

@@ -18,7 +18,8 @@
 // Det GUI:t läser. Skrivs av audio-tråden, läses av GUI-timern. Bara atomics, inga lås.
 struct KolvLiveView
 {
-    std::array<std::atomic<uint32_t>, kolv::kLanes> mask {};   // vilka steg som är på (32 bitar)
+    std::array<std::atomic<uint32_t>, kolv::kLanes> mask {}, condMask {}, rollMask {};
+        std::atomic<int> fill { 0 };   // 1 = fill, 2 = före dropp   // vilka steg som är på (32 bitar)
     std::array<std::atomic<int>, kolv::kLanes> length {};
     std::array<std::atomic<bool>, kolv::kLanes> active {};
     std::array<std::atomic<float>, kolv::kLanes> flash {};     // blinkar när spåret slår
