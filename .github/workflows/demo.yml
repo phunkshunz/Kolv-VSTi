@@ -40,6 +40,16 @@ jobs:
             codesign --force --deep --sign - "$b"
           done
           cd dist && ditto -c -k --keepParent KOLV-DEMO KOLV-DEMO-macOS.zip
+          for arch in arm64 x86_64; do
+            if [ $arch = arm64 ]; then name=AppleSilicon; else name=Intel; fi
+            rm -rf "$name" && mkdir "$name" && cp -R KOLV-DEMO "$name/"
+            for b in KOLV-DEMO.vst3 KOLV-DEMO.component KOLV-DEMO.app; do
+              f=$(ls "$name/KOLV-DEMO/$b/Contents/MacOS/"* | head -1)
+              lipo "$f" -thin $arch -output "$f.thin" && mv "$f.thin" "$f"
+              codesign --force --deep --sign - "$name/KOLV-DEMO/$b"
+            done
+            (cd "$name" && ditto -c -k --keepParent KOLV-DEMO ../KOLV-DEMO-macOS-$name.zip)
+          done
           ls -la
 
       - name: Ladda upp till releasen demo-senaste
@@ -48,7 +58,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view demo-senaste -R ${{ github.repository }} >/dev/null 2>&1 || gh release create demo-senaste -R ${{ github.repository }} --target ${{ github.sha }} --prerelease --title demo-senaste --notes "Byggs för hand." || sleep 10
-          gh release upload demo-senaste dist/KOLV-DEMO-macOS.zip --clobber -R ${{ github.repository }}
+          gh release upload demo-senaste dist/KOLV-DEMO-macOS.zip dist/KOLV-DEMO-macOS-AppleSilicon.zip dist/KOLV-DEMO-macOS-Intel.zip --clobber -R ${{ github.repository }}
   windows:
     runs-on: windows-2022
     steps:
