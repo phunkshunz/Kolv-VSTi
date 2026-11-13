@@ -6,6 +6,9 @@ name: Bygg KOLV-DEMO
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   macos:
     runs-on: macos-15
@@ -39,12 +42,11 @@ jobs:
           cd dist && ditto -c -k --keepParent KOLV-DEMO KOLV-DEMO-macOS.zip
           ls -la
 
-      - uses: actions/upload-artifact@v4
-        with:
-          retention-days: 3
-          name: KOLV-DEMO-macOS
-          path: dist/KOLV-DEMO-macOS.zip
-
+      - name: Ladda upp till releasen demo-senaste
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload demo-senaste dist/KOLV-DEMO-macOS.zip --clobber -R ${{ github.repository }}
   windows:
     runs-on: windows-2022
     steps:
@@ -66,12 +68,11 @@ jobs:
           (Get-Content scripts/installera.bat) -replace 'KOLV\.vst3', 'KOLV-DEMO.vst3' -replace 'Klart! KOLV', 'Klart! KOLV-DEMO' | Set-Content dist/KOLV-DEMO/installera.bat
           Compress-Archive -Path dist/KOLV-DEMO -DestinationPath dist/KOLV-DEMO-Windows.zip
 
-      - uses: actions/upload-artifact@v4
-        with:
-          retention-days: 3
-          name: KOLV-DEMO-Windows
-          path: dist/KOLV-DEMO-Windows.zip
-
+      - name: Ladda upp till releasen demo-senaste
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload demo-senaste dist/KOLV-DEMO-Windows.zip --clobber -R ${{ github.repository }}
   linux:
     runs-on: ubuntu-22.04
     steps:
@@ -97,8 +98,8 @@ jobs:
           chmod +x dist/KOLV-DEMO/installera-linux.sh
           cd dist && zip -r -y KOLV-DEMO-Linux.zip KOLV-DEMO
 
-      - uses: actions/upload-artifact@v4
-        with:
-          retention-days: 3
-          name: KOLV-DEMO-Linux
-          path: dist/KOLV-DEMO-Linux.zip
+      - name: Ladda upp till releasen demo-senaste
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload demo-senaste dist/KOLV-DEMO-Linux.zip --clobber -R ${{ github.repository }}
