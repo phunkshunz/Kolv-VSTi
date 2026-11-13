@@ -226,6 +226,7 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
         ek.attach (s, "eko" + juce::String (i), "EKO");
         ek.setAccent (cold);
         addAndMakeVisible (ek);
+        for (auto* k : { &tk, &tt, &ek, &levelKnob[(size_t) i] }) k->rad = true;   // kompakt: namnet står överst i kolumnen
 
         auto& sb = slotBtn[(size_t) i];
         sb.setTooltip (u8 ("Välj ljud: från kitet, ett eget ur biblioteket, KOLVs synt eller valfri VST3/AU"));
@@ -354,7 +355,7 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
 
     addChildComponent (about);
     if (KolvProcessor::isDemo) setupDemo();
-    setSize (1260, 740);
+    setSize (1260, 640);
     showTab (0);
     refreshSlots();
     startTimerHz (30);
@@ -981,10 +982,12 @@ void KolvPanel::mouseDown (const juce::MouseEvent& e)
 }
 
 // ---------------- layout ----------------
+static constexpr int kRowH = 36, kKnobW = 64;   // en bana (förut 46 hög), rattarna i RAD-läge
+
 void KolvPanel::resized()
 {
     auto r = getLocalBounds().reduced (14);
-    headerArea = r.removeFromTop (64);
+    headerArea = r.removeFromTop (56);   // kompakt (förut 64)
     logoArea = headerArea.withWidth (120);
     {
         auto ideas = headerArea.withTrimmedLeft (120 + 342).withWidth (460).withSizeKeepingCentre (460, 40);
@@ -1008,20 +1011,21 @@ void KolvPanel::resized()
         morfSlider.setBounds (provaBtn.getX() - 4, trialRow.getBottom() - 2, 132, 14);
         buyBtn.setBounds (ideaBtn.getX(), ideaBtn.getY() + 4, similarBtn.getRight() - ideaBtn.getX(), ideaBtn.getHeight() - 8);
     }
-    r.removeFromTop (8);
-    arcArea = r.removeFromTop (58);
-    r.removeFromTop (10);
-    lanesArea = r.removeFromTop (6 * 46 + 16);
-    r.removeFromTop (10);
+    r.removeFromTop (6);
+    arcArea = r.removeFromTop (40);
+    r.removeFromTop (6);
+    lanesArea = r.removeFromTop (6 * kRowH + 12 + 12);
+    r.removeFromTop (6);
     controlsArea = r;
 
-    auto lanes = lanesArea.reduced (10, 8);
+    auto lanes = lanesArea.reduced (10, 6);
+    laneHead = lanes.removeFromTop (12);
     for (int i = 0; i < kolv::kLanes; ++i)
     {
-        auto row = lanes.removeFromTop (46);
+        auto row = lanes.removeFromTop (kRowH);
         laneRows[(size_t) i] = row;
 
-        auto slot = row.removeFromRight (466).reduced (0, 10);
+        auto slot = row.removeFromRight (466).reduced (0, (kRowH - 26) / 2);
         slotBtn[(size_t) i].setBounds (slot.removeFromLeft (122));
         slot.removeFromLeft (4);
         soundDice[(size_t) i].setBounds (slot.removeFromLeft (24).withSizeKeepingCentre (22, 22));
@@ -1039,13 +1043,13 @@ void KolvPanel::resized()
         }
 
         row.removeFromRight (8);
-        levelKnob[(size_t) i].setBounds (row.removeFromRight (52).withSizeKeepingCentre (52, 46).translated (0, 1));
+        levelKnob[(size_t) i].setBounds (row.removeFromRight (kKnobW).reduced (0, 3));
         row.removeFromRight (2);
-        ekoKnob[(size_t) i].setBounds (row.removeFromRight (52).withSizeKeepingCentre (52, 46).translated (0, 1));
+        ekoKnob[(size_t) i].setBounds (row.removeFromRight (kKnobW).reduced (0, 3));
         row.removeFromRight (2);
-        tonKnob[(size_t) i].setBounds (row.removeFromRight (52).withSizeKeepingCentre (52, 46).translated (0, 1));
+        tonKnob[(size_t) i].setBounds (row.removeFromRight (kKnobW).reduced (0, 3));
         row.removeFromRight (2);
-        tatKnob[(size_t) i].setBounds (row.removeFromRight (52).withSizeKeepingCentre (52, 46).translated (0, 1));
+        tatKnob[(size_t) i].setBounds (row.removeFromRight (kKnobW).reduced (0, 3));
         row.removeFromRight (8);
         row.removeFromLeft (64);
         lockBtn[(size_t) i].setBounds (row.removeFromLeft (44).withSizeKeepingCentre (44, 22));
@@ -1358,6 +1362,15 @@ void KolvPanel::paintArc (juce::Graphics& g, juce::Rectangle<int> r)
 void KolvPanel::paintLanes (juce::Graphics& g, juce::Rectangle<int> r)
 {
     drawPanel (g, r, {});
+    // kolumnnamnen, en gång överst (i stället för under varje ratt)
+    {
+        g.setColour (muted);
+        g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
+        const char* names[4] = { "TÄTHET", "TON", "EKO", "NIV" };
+        Knob* ks[4] = { &tatKnob[0], &tonKnob[0], &ekoKnob[0], &levelKnob[0] };
+        for (int k = 0; k < 4; ++k)
+            g.drawText (sprak::tr (u8 (names[k])), juce::Rectangle<int> (ks[k]->getX(), laneHead.getY(), kKnobW, laneHead.getHeight()), juce::Justification::centredLeft);
+    }
     const long gstep = proc.live.globalStep.load();
     const bool playing = proc.live.playing.load();
 
@@ -1440,7 +1453,7 @@ KolvEditor::KolvEditor (KolvProcessor& p) : AudioProcessorEditor (&p), proc (p)
     };
     addAndMakeVisible (sprakKnapp);
     if (! KolvProcessor::isDemo) addChildComponent (licensRuta);
-    setSize (1260, 740);
+    setSize (1260, 640);   // kompakt (förut 740)
 }
 
 KolvEditor::~KolvEditor() = default;

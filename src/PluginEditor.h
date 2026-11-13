@@ -105,7 +105,7 @@ private:
 
     AboutOverlay about { "KOLV", sprak::trU ("Techno-dirigent · bygger låten medan den spelar") };
 
-    juce::Rectangle<int> headerArea, arcArea, lanesArea, controlsArea, logoArea, statusArea;
+    juce::Rectangle<int> headerArea, arcArea, lanesArea, controlsArea, logoArea, statusArea, laneHead;
     std::array<juce::Rectangle<int>, kolv::kLanes> laneRows, gridAreas;
     std::array<float, kolv::kLanes> flash {};
 

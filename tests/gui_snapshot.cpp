@@ -7,6 +7,7 @@ int main (int argc, char** argv)
     const juce::String out = argc > 1 ? argv[1] : "panel.png";
     const int tab = argc > 2 ? std::atoi (argv[2]) : 3;
     const float scale = argc > 3 ? (float) std::atof (argv[3]) : 1.0f;
+    sprak::laddaOm(); sprak::sattEngelska (false);   // svenska fliknamn, så att klicket hittar rätt
     KolvProcessor p;
     p.prepareToPlay (48000.0, 512);
     p.applyGung (1);

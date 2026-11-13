@@ -161,10 +161,20 @@ public:
 
     void setAccent (juce::Colour c) { slider.setColour (juce::Slider::rotarySliderFillColourId, c); }
 
+    // RAD: kompakt läge för banorna. Ratten till vänster, värdet till höger, namnet står en gång överst i kolumnen.
+    bool rad = false;
+
     void paint (juce::Graphics& g) override
     {
         using namespace KolvColours;
         auto r = getLocalBounds();
+        if (rad)
+        {
+            g.setColour (text);
+            g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
+            g.drawText (slider.getTextFromValue (slider.getValue()), r.withTrimmedLeft (r.getHeight()), juce::Justification::centredLeft, true);
+            return;
+        }
         auto bottom = r.removeFromBottom (26);
         g.setColour (muted);
         g.setFont (juce::FontOptions (9.5f));
@@ -174,7 +184,11 @@ public:
         g.drawText (slider.getTextFromValue (slider.getValue()), bottom, juce::Justification::centred, true);
     }
 
-    void resized() override { slider.setBounds (getLocalBounds().withTrimmedBottom (26)); }
+    void resized() override
+    {
+        if (rad) slider.setBounds (getLocalBounds().withWidth (getHeight()));
+        else slider.setBounds (getLocalBounds().withTrimmedBottom (26));
+    }
 
     juce::Slider slider;
 
