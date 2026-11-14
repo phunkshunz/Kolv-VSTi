@@ -110,6 +110,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
         StringArray { "BETONING: AV", "BETONING: 1/4", "BETONING: OFFBEAT", "BETONING: VAR 3:E", "BETONING: VAR 5:E", "BETONING: 3+3+2", "BETONING: SISTA 16-DEL" }, 0));
     // DITT BIBLIOTEK: tomma spår tar ljud ur användarens egen mapp (om den har ljud för spåret)
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "egetBib", 1 }, "MITT BIBLIOTEK", false));
+    // NAV: lyssna på BETONG (swing, släp och var kicken slår)
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "nav", 1 }, "NAV",
+        StringArray { "NAV: AV", String::fromUTF8 ("NAV: PÅ"), String::fromUTF8 ("NAV: PÅ + TYST KICK") }, 0));
 
     // STÖK
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "kross", 1 }, "KROSS", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
@@ -214,6 +217,7 @@ KolvProcessor::KolvProcessor()
     pKit = get ("kit");
     pEgetBib = get ("egetBib");
     pBetoning = get ("betoning");
+    pNav = get ("nav");
     for (auto& ls : learned) ls.bind();
     refreshSounds();
    #if KOLV_DEMO
@@ -457,6 +461,30 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
     if (std::abs (bpm - lastBpm) > 1.0e-3) { engines.setTempo (bpm); lastBpm = bpm; }
 
+    // NAV: BETONGs swing, släp och kick
+    {
+        kolv::Sequencer::Nav nv;
+        int status = 0;
+        const int mode = juce::roundToInt (pNav->load());
+        if (mode > 0)
+        {
+            status = 1;
+            if (navReady.load() && nav.alive (juce::Time::currentTimeMillis()))
+                if (auto* st = nav.state(); st != nullptr && st->playing != 0)
+                {
+                    status = 2;
+                    nv.on = true;
+                    nv.muteKick = mode == 2;
+                    nv.swing = juce::jlimit (0.0f, 0.75f, st->swing);
+                    nv.pocketMs = juce::jlimit (0.0f, 60.0f, st->pocketMs);
+                    nv.kickMs = juce::jlimit (0.0f, 60.0f, st->laneOffsetMs[0]);
+                    nv.kickMask = st->kickSteps & 0xFFFFu;
+                }
+        }
+        seq.nav = nv;
+        navStatus.store (status, std::memory_order_relaxed);
+    }
+
     auto mainBuf = getBusBuffer (buffer, false, 0);
     auto* outL = mainBuf.getWritePointer (0);
     auto* outR = mainBuf.getNumChannels() > 1 ? mainBuf.getWritePointer (1) : nullptr;
@@ -525,7 +553,7 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             extRp[l] = R.data();
         }
 
-        engines.render (events, count, tmpL.data(), tmpR.data(), n, extLp, extRp);
+        engines.render (events, count, tmpL.data(), tmpR.data(), n, extLp, extRp, seq.ghostAt, seq.ghostCount);
         std::copy_n (tmpL.data(), n, outL + start);
         if (outR) std::copy_n (tmpR.data(), n, outR + start);
         for (int l = 0; l < kLanes; ++l)
@@ -1115,6 +1143,9 @@ void KolvProcessor::refreshSounds()
 
 void KolvProcessor::timerCallback()
 {
+    // NAV öppnas här, aldrig i ljudtråden
+    if (pNav->load() > 0.5f && ! navTried) { navTried = true; navReady.store (nav.open()); }
+    else if (pNav->load() <= 0.5f && ! navReady.load()) navTried = false;
    #if KOLV_DEMO
     enforceDemo();
    #endif

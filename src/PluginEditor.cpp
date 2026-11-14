@@ -325,6 +325,10 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
         gungBox.addItemList (names, 1);
         gungBox.setTextWhenNothingSelected (u8 ("GUNG ..."));
         gungBox.setTooltip (u8 ("Färdiga gung: ställer in DRAG, LUFT, OTAKT, TRÖGHET och BANA på en gång."));
+        setupBox (navBox, s, "nav");
+        navAtt = std::make_unique<BoxAtt> (s, "nav", navBox);
+        navBox.setTooltip (u8 ("NAV: lyssna på BETONG. KOLV svänger med BETONGs swing och släp, och PUMP och MULLER viker undan där BETONGs kick slår. PÅ + TYST KICK: KOLVs egen kick tystnar, BETONG har kicken. Slå på NAV i BETONG också. Grön prick = KOLV hör BETONG."));
+        addChildComponent (navBox);
         gungBox.onChange = [this]
         {
             const int i = gungBox.getSelectedItemIndex();
@@ -446,7 +450,7 @@ void KolvPanel::showTab (int t)
     banorDice.setVisible (b);
     for (juce::Component* c : std::initializer_list<juce::Component*> { &kross, &skev, &ekoFb, &ekoTon, &ekoNiv, &ekoTid, &muller, &tryck, &morker }) c->setVisible (st);
     const bool gr = tab == 3;
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &luft, &otakt, &troghet, &bana, &gungBox }) c->setVisible (gr);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &luft, &otakt, &troghet, &bana, &gungBox, &navBox }) c->setVisible (gr);
     for (auto& k : drag) k.setVisible (gr);
     repaint();
 }
@@ -929,6 +933,7 @@ void KolvPanel::libraryMenu()
 
 void KolvPanel::timerCallback()
 {
+    if (const int ns = proc.navStatus.load (std::memory_order_relaxed); ns != navShown) { navShown = ns; if (navBox.isVisible()) repaint(); }
     for (int l = 0; l < kolv::kLanes; ++l)
     {
         const float f = proc.live.flash[(size_t) l].exchange (0.0f, std::memory_order_relaxed);
@@ -1090,6 +1095,7 @@ void KolvPanel::resized()
         auto place = [&] (juce::Component& k) { k.setBounds (gc.removeFromLeft (86).withHeight (110)); };
         auto col = gc.removeFromLeft (150);
         gungBox.setBounds (col.withHeight (26).translated (0, 30));
+        navBox.setBounds (col.withHeight (26).translated (0, 72).withTrimmedLeft (14));
         gc.removeFromLeft (20);
         place (luft); place (otakt);
         gc.removeFromLeft (30);
@@ -1209,6 +1215,8 @@ void KolvPanel::paint (juce::Graphics& g)
         g.drawText (u8 ("TOMRUM"), luft.getBounds().withY (grooveArea.getY() + 10).withHeight (10).withWidth (200), juce::Justification::centredLeft);
         g.drawText (u8 ("GLAPP"), troghet.getBounds().withY (grooveArea.getY() + 10).withHeight (10).withWidth (200), juce::Justification::centredLeft);
         g.drawText (u8 ("DRAG PER SPÅR (ms)"), drag[0].getBounds().withY (grooveArea.getY() + 10).withHeight (10).withWidth (300), juce::Justification::centredLeft);
+        g.setColour (navShown == 2 ? juce::Colour (0xff5fd36a) : (navShown == 1 ? juce::Colour (0xff7a6a3a) : juce::Colour (0xff2c2c2c)));
+        g.fillEllipse ((float) gungBox.getX(), (float) navBox.getBounds().getCentreY() - 4.0f, 8.0f, 8.0f);
     }
 
     g.setColour (muted);

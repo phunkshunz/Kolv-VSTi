@@ -50,10 +50,25 @@ public:
         bool active() const noexcept { if (luft > 0 || otakt > 0 || troghet > 0 || bana > 0) return true; for (float d : dragMs) if (d != 0) return true; return false; }
     } groove;
 
+    // NAV: BETONG berättar hur det svänger. on = false: allt som förut.
+    struct Nav
+    {
+        bool on = false;
+        bool muteKick = false;     // BETONG har kicken: KOLVs egen tystnar
+        float swing = 0.0f;        // BETONGs swing 0..0,75 (andel av ett halvt steg, som i BETONG)
+        float pocketMs = 0.0f;     // BETONGs släp, för allt utom kick och bas
+        float kickMs = 0.0f;       // BETONGs kicks släp, för kick och bas (de sitter ihop)
+        uint32_t kickMask = 0;     // var BETONGs kick slår i takten (16 bitar)
+    } nav;
+    // Var BETONGs kick slår i det senaste blocket (sampel in i blocket): pumpen och mullret följer dem.
+    int ghostCount = 0;
+    int ghostAt[32] {};
+
     // Fyller events (sorterade på offset). Returnerar antal.
     int process (const Transport& tp, Event* out) noexcept
     {
         int n = 0;
+        ghostCount = 0;
         if (! tp.playing || tp.numSamples <= 0 || tp.bpm <= 1.0 || tp.sampleRate <= 0.0)
         {
             wasPlaying = false;
@@ -78,6 +93,12 @@ public:
 
         for (long k = std::max (0L, k0); k <= k1; ++k)
         {
+            // NAV: BETONGs kick som ett "spöke" (spelar inget, men pumpen och mullret viker undan)
+            if (nav.on && ((nav.kickMask >> (k % 16)) & 1u) != 0 && ghostCount < 32)
+            {
+                const double t = (double) k + (double) std::clamp (nav.kickMs, 0.0f, 60.0f) * stepsPerMs;
+                if (t >= p0 && t < p1) ghostAt[ghostCount++] = std::clamp ((int) ((t - p0) / stepsPerSample), 0, tp.numSamples - 1);
+            }
             const long bar = k / 16;
             const BarState& st = stateFor (bar);
 
@@ -122,6 +143,7 @@ public:
                     s.vel = (uint8_t) std::clamp (50 + (inBar - 8) * 10, 40, 124);
                 }
                 if (! s.on) continue;
+                if (nav.on && nav.muteKick && l == Kick) continue;
 
                 if (s.prob < 0.999f)
                 {
@@ -139,7 +161,13 @@ public:
                 }
 
                 double late = s.micro;
-                if ((k & 1) == 1 && l != Kick) late += 0.25 * std::min (1.0f, swing + settings.styleRef (st.style).swing + st.swingMod);
+                if (nav.on)
+                {
+                    // NAV: BETONGs swing i stället för KOLVs egen, och BETONGs släp
+                    if ((k & 1) == 1 && l != Kick) late += 0.5 * std::clamp (nav.swing, 0.0f, 0.75f);
+                    late += (double) std::clamp (l == Kick || l == Bass ? nav.kickMs : nav.pocketMs, 0.0f, 60.0f) * stepsPerMs;
+                }
+                else if ((k & 1) == 1 && l != Kick) late += 0.25 * std::min (1.0f, swing + settings.styleRef (st.style).swing + st.swingMod);
                 if (l == Stab) late += st.stabDrift;
                 if (groove.active())
                 {

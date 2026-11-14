@@ -98,6 +98,38 @@ int main()
         std::printf ("BLOCK    block 64 vs 1024: %zu vs %zu hits, identical %s\n", x.size(), y.size(), same ? "yes" : "NO");
         CHECK (same, "block size changes the groove");
     }
+    // NAV: BETONGs kick blir spöken för pumpen, TYST KICK tar bort KOLVs kick, och BETONGs swing gäller
+    {
+        auto runNav = [] (Sequencer& q, int& ghosts, std::vector<Hit>& out)
+        {
+            Event ev[300]; ghosts = 0; const double sr = 48000.0, bpm = 126.0;
+            for (long pos = 0; pos < (long) (8.0 * sr); pos += 512)
+            {
+                Transport tp; tp.playing = true; tp.ppq = pos * bpm / 60.0 / sr; tp.bpm = bpm; tp.sampleRate = sr; tp.numSamples = 512;
+                const int n = q.process (tp, ev);
+                ghosts += q.ghostCount;
+                for (int i = 1; i < q.ghostCount; ++i) if (q.ghostAt[i] < q.ghostAt[i - 1]) ghosts = -9999;
+                for (int i = 0; i < n; ++i) out.push_back ({ pos + ev[i].offset, ev[i].lane, ev[i].note, ev[i].vel });
+            }
+        };
+        Sequencer a; a.settings.seed = 126; a.nav.on = true; a.nav.kickMask = 0x1111u;
+        int g1 = 0; std::vector<Hit> h1; runNav (a, g1, h1);
+        int kicks1 = 0; for (auto& h : h1) if (h.lane == Kick) ++kicks1;
+        Sequencer b; b.settings.seed = 126; b.nav = a.nav; b.nav.muteKick = true;
+        int g2 = 0; std::vector<Hit> h2; runNav (b, g2, h2);
+        int kicks2 = 0; for (auto& h : h2) if (h.lane == Kick) ++kicks2;
+        std::printf ("NAV      %d spöken på 8 s (ska vara ca 16-17), kickar %d -> %d med TYST KICK\n", g1, kicks1, kicks2);
+        CHECK (g1 >= 15 && g1 <= 18, "NAV ghost kicks follow BETONG");
+        CHECK (kicks1 > 0 && kicks2 == 0, "NAV mute kick");
+        // swing: med NAV gäller BETONGs swing (0,6 = 0,3 steg sent), inte KOLVs egen
+        Sequencer c; c.settings.seed = 126; c.swing = 0.0f; c.nav.on = true; c.nav.swing = 0.6f;
+        Sequencer d; d.settings.seed = 126; d.swing = 1.0f; d.nav.on = true; d.nav.swing = 0.6f;
+        auto hc = run<Sequencer, Transport, Event> (c, 10.0), hd = run<Sequencer, Transport, Event> (d, 10.0);
+        bool same = hc.size() == hd.size();
+        for (size_t i = 0; same && i < hc.size(); ++i) same = hc[i].sample == hd[i].sample;
+        CHECK (same, "NAV: KOLV's own swing ignored");
+    }
+
     std::printf (failures ? "\n%d FAILED\n" : "\nALL OK\n", failures);
     return failures ? 1 : 0;
 }

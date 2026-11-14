@@ -199,8 +199,10 @@ public:
 
     // Renderar n sampel (n <= maxBlock) och skriver (inte adderar) till outL/outR.
     void render (const Event* ev, int numEvents, float* outL, float* outR, int n,
-                 const float* const* extL = nullptr, const float* const* extR = nullptr) noexcept
+                 const float* const* extL = nullptr, const float* const* extR = nullptr,
+                 const int* ghost = nullptr, int ghostN = 0) noexcept
     {
+        int gi = 0;   // NAV: BETONGs kickar trycker också pumpen
         if (kickL.empty()) return;
         n = std::min (n, maxBlock);
         for (int l = 0; l < kLanes; ++l)
@@ -232,6 +234,7 @@ public:
             const int len = next - pos;
             for (int i = 0; i < len; ++i)
             {
+                while (gi < ghostN && ghost[gi] <= pos + i) { pumpTrigger = true; ++gi; }
                 if (pumpTrigger) { pumpEnv = 1.0f; pumpTrigger = false; }
                 pumpShape[(size_t) (pos + i)] = pumpEnv;
                 pumpEnv *= pumpCoef;

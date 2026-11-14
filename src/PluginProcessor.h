@@ -6,6 +6,7 @@
 #include "HostRack.h"
 #include "SampleLib.h"
 #include "core/Kits.h"
+#include "Nav.h"
 #include <vector>
 #include <array>
 #include <atomic>
@@ -211,6 +212,13 @@ private:
     int applyBanor (int count, int n, double bpm);
     int applyFeel (int count, const kolv::Transport& tp, bool playing);
     std::atomic<float>* pBetoning {};
+    std::atomic<float>* pNav {};
+    mh::Nav nav;
+    std::atomic<bool> navReady { false };
+    bool navTried = false;
+public:
+    std::atomic<int> navStatus { 0 };   // NAV: 0 av, 1 väntar på BETONG, 2 hör BETONG
+private:
     std::array<long, kolv::kLanes> lastHitStep { -999, -999, -999, -999, -999, -999 };
 
     // ljud

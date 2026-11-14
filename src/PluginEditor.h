@@ -85,7 +85,9 @@ private:
     std::array<juce::TextButton, 4> tabBtn;
     Knob luft, otakt, troghet, bana;
     std::array<Knob, kolv::kLanes> drag;
-    juce::ComboBox gungBox;
+    juce::ComboBox gungBox, navBox;
+    std::unique_ptr<BoxAtt> navAtt;
+    int navShown = -1;
     juce::Rectangle<int> grooveArea;
     std::vector<std::unique_ptr<BanaPanel>> banaPanels;
     juce::TextButton banorDice;
