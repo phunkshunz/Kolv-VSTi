@@ -1,4 +1,6 @@
-# MASKINHALLEN-licenser (HEMLIGT, bara i privata repot)
+# MASKINHALLEN-licenser
+
+Nyckellistorna i klartext ligger INTE här. De finns bara hos ägaren. Repot har bara hashar (LicensPool.h).
 
 - `keys/<MASKIN>-nycklar.txt`: 2000 nycklar per maskin. Laddas upp i Payhip på maskinens produkt
   (Advanced Options → License keys → From a list).

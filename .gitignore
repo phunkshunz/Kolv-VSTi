@@ -1,2 +1,7 @@
 build/
 .DS_Store
+
+# Licensnycklar i klartext får aldrig in i repot
+licens/keys/
+licens/egna-nycklar.txt
+*-nycklar.txt
