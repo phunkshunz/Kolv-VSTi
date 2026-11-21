@@ -283,5 +283,8 @@ inline constexpr Par kOrdlista[] =
     { "GUNG: ", "GROOVE: " }, { "RAK", "STRAIGHT" }, { "KÖLNSKOLAN", "COLOGNE SCHOOL" }, { "MIKROFUNK", "MICRO FUNK" }, { "PERFEKT OTAKT", "PERFECT OFF-TIME" },
     { "DRAGSPEL", "ACCORDION DRAG" }, { "STUDIODUB", "STUDIO DUB" },
     { "MULTI UT", "MULTI OUT" }, { "PÅ: varje spår får egen utgång i DAW:en (KICK, HAT ...). AV: allt i huvudutgången.", "ON: every track gets its own output in the DAW (KICK, HAT ...). OFF: everything in the main output." },
+    { "BYGGSÄTT: hur låtbågen byggs. Klassisk, Trappan, Hypnos, Pendel, Falskt slut, Dubtunnel, Hårt direkt, Smyg, Brandvägg eller Kaosstorm.", "BUILD: how the song arc is built. Classic, Staircase, Hypnos, Pendulum, False ending, Dub tunnel, Straight in hard, Slow burn, Firewall or Chaos storm." },
+    { "VARIATION: hur olika varje ny båge blir. Delar blir längre eller kortare, byter plats eller hoppas över, och ibland får en hel båge ett annat byggsätt. 0 = samma byggsätt varje gång.", "VARIATION: how different each new arc is. Sections get longer or shorter, swap places or are skipped, and sometimes a whole arc gets a different build. 0 = the same build every time." },
+    { "BYGGSÄTT: ", "BUILD: " },
 };
 } // namespace sprak

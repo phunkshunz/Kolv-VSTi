@@ -108,6 +108,22 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
     bibMenuBtn.onClick = [this] { libraryMenu(); };
     setupBox (betoning, s, "betoning");
     betoningAtt = std::make_unique<BoxAtt> (s, "betoning", betoning);
+    setupBox (byggsatt, s, "byggsatt");
+    byggsattAtt = std::make_unique<BoxAtt> (s, "byggsatt", byggsatt);
+    byggsatt.setTooltip (u8 ("BYGGSÄTT: hur låtbågen byggs. Klassisk, Trappan, Hypnos, Pendel, Falskt slut, Dubtunnel, Hårt direkt, Smyg, Brandvägg eller Kaosstorm."));
+    addAndMakeVisible (byggsatt);
+    variation.setTextValueSuffix ("");
+    variation.textFromValueFunction = [] (double v) { return juce::String ("VARIATION ") + juce::String (juce::roundToInt (v * 100.0)) + "%"; };
+    variation.setColour (juce::Slider::trackColourId, juce::Colour (0xffff8a1f).withAlpha (0.55f));
+    variation.setColour (juce::Slider::backgroundColourId, juce::Colour (0xff1d1f22));
+    variation.setColour (juce::Slider::textBoxTextColourId, juce::Colours::white);
+    variation.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    variationAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (s, "variation", variation);
+    variation.textFromValueFunction = [] (double v) { return juce::String ("VARIATION ") + juce::String (juce::roundToInt (v * 100.0)) + "%"; };
+    variation.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 0, 0);
+    variation.updateText();
+    variation.setTooltip (u8 ("VARIATION: hur olika varje ny båge blir. Delar blir längre eller kortare, byter plats eller hoppas över, och ibland får en hel båge ett annat byggsätt. 0 = samma byggsätt varje gång."));
+    addAndMakeVisible (variation);
     betoning.setTooltip (u8 ("BETONING: vilka sextondelar som trycks fram på hat, click och perc. VAR 3:E och VAR 5:E glider mot takten: polyrytmik."));
     addAndMakeVisible (betoning);
     addAndMakeVisible (bibBtn);
@@ -442,7 +458,7 @@ void KolvPanel::showTab (int t)
     const bool d = tab == 0, b = tab == 1, st = tab == 2;
     for (juce::Component* c : std::initializer_list<juce::Component*> { &seed, &kaos, &svaj, &energi, &svang, &pump, &volym, &dice, &stil, &fras, &langd, &rot, &kanaler, &kit,
                                 &kitDice, &energiAuto, &midiUt, &multiUt, &evighet, &stilVandring, &tonVandring, &learnBtn, &gillaBtn, &angraBtn, &exportBtn,
-                                &bibBtn, &bibMenuBtn, &betoning })
+                                &bibBtn, &bibMenuBtn, &betoning, &byggsatt, &variation })
         c->setVisible (d);
     tempo.setVisible (d && proc.isStandalone());
     spela.setVisible (d && proc.isStandalone());
@@ -1175,6 +1191,9 @@ void KolvPanel::resized()
         b->setBounds (actions.removeFromTop (28).reduced (0, 2));
         actions.removeFromTop (4);
     }
+    byggsatt.setBounds (actions.removeFromTop (28).reduced (0, 2));
+    actions.removeFromTop (4);
+    variation.setBounds (actions.removeFromTop (28).reduced (0, 2));
 
     about.setBounds (getLocalBounds());
 }

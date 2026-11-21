@@ -79,6 +79,10 @@ private:
     std::array<Knob, kolv::kLanes> levelKnob, ekoKnob, tonKnob, tatKnob;
     juce::ComboBox betoning;
     std::unique_ptr<BoxAtt> betoningAtt;
+    juce::ComboBox byggsatt;
+    std::unique_ptr<BoxAtt> byggsattAtt;
+    juce::Slider variation { juce::Slider::LinearBar, juce::Slider::TextBoxLeft };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> variationAtt;
 
     // flikar: 0 DIRIGENT, 1 BANOR, 2 STÖK, 3 GROOVE (GLAPP + TOMRUM)
     int tab = 0;

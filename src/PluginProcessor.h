@@ -189,6 +189,7 @@ private:
     juce::Random similarRng;
     std::atomic<float>* pMidiUt {}; std::atomic<float>* pKanaler {};
     std::atomic<float>* pEvighet {}; std::atomic<float>* pStilVandring {}; std::atomic<float>* pTonVandring {};
+    std::atomic<float>* pByggsatt {}; std::atomic<float>* pVariation {};
     std::array<std::atomic<float>*, kolv::kLanes> pLevel {}, pLock {}, pEko {}, pTon {}, pLen {}, pTat {};
     std::atomic<float>* pMuller {}; std::atomic<float>* pTryck {}; std::atomic<float>* pMorker {};
     std::atomic<float>* pKross {}; std::atomic<float>* pSkev {}; std::atomic<float>* pEkoTid {};

@@ -85,7 +85,20 @@ struct Section
     Phase phase = Phase::Groove;
     int startBar = 0;   // relativt bågens start
     int bars = 16;
+    float eAdd = 0.0f;  // BYGGSÄTT: energin lyfts eller sänks i den här delen
+    float eMul = 1.0f;  // och kan göras plattare (< 1) eller brantare (> 1)
 };
+
+// BYGGSÄTT: olika sätt att bygga en båge. 0 = KLASSISK (som förut). VARIATION ändrar varje båge.
+enum Plan : int { PlanKlassisk = 0, PlanTrappan, PlanHypnos, PlanPendel, PlanFalsktSlut, PlanDubtunnel,
+                  PlanHartDirekt, PlanSmyg, PlanBrandvagg, PlanKaosstorm, kNumPlans };
+
+inline const char* planName (int p) noexcept
+{
+    static const char* n[] = { "Klassisk", "Trappan", "Hypnos", "Pendel", "Falskt slut", "Dubtunnel",
+                               "Hårt direkt", "Smyg", "Brandvägg", "Kaosstorm" };
+    return (p >= 0 && p < kNumPlans) ? n[p] : n[0];
+}
 
 // GILLA: ett fäst läge. Från takten 'bar' blir dessa mönster den nya grunden allt kretsar kring.
 struct Pin
@@ -107,6 +120,8 @@ struct Settings
     bool eternity = true;    // nya bågar i stället för loop
     bool styleWander = true; // stilen glider vidare mellan bågar (bara när STIL = AUTO)
     bool keyWander = true;   // grundtonen vandrar mellan bågar
+    int plan = 0;            // BYGGSÄTT (Plan)
+    float vari = 0.5f;       // VARIATION: hur olika varje båge blir
     bool locked[kLanes] = {};
     int laneLen[kLanes] = {};  // LÄNGD per spår: 0 = AUTO (stilen bestämmer), annars 3..32 steg (polymeter)
 
@@ -120,6 +135,7 @@ struct Settings
     {
         return seed == o.seed && style == o.style && phraseBars == o.phraseBars && songBars == o.songBars
             && eternity == o.eternity && styleWander == o.styleWander && keyWander == o.keyWander
+            && plan == o.plan && vari == o.vari
             && customVersion == o.customVersion && pinsVersion == o.pinsVersion && custom == o.custom;
     }
 
@@ -224,6 +240,46 @@ private:
         return std::max (phrase * 8, (std::max (64, used.songBars) / phrase) * phrase);
     }
 
+    struct PlanStep { Phase p; int bars; float add, mul; };
+
+    static int planSteps (int plan, const PlanStep*& out) noexcept
+    {
+        using P = Phase;
+        static const PlanStep trappan[] = { { P::Intro, 16, 0, 1 }, { P::Groove, 8, -0.12f, 0.6f }, { P::Groove, 8, -0.04f, 0.6f },
+            { P::Groove, 16, 0.08f, 0.6f }, { P::Tension, 8, 0, 1 }, { P::Groove, 16, 0.22f, 0.5f }, { P::Drop, 4, 0, 1 },
+            { P::Tension, 4, 0.05f, 1 }, { P::Groove, 32, 0.32f, 0.4f }, { P::Release, 16, 0, 1 } };
+        static const PlanStep hypnos[] = { { P::Intro, 16, 0.1f, 0.6f }, { P::Groove, 32, 0.02f, 0.4f }, { P::Groove, 24, 0.08f, 0.4f },
+            { P::Tension, 8, -0.05f, 0.5f }, { P::Groove, 24, 0.05f, 0.4f }, { P::Drop, 8, 0.1f, 1 }, { P::Groove, 32, 0.0f, 0.4f } };
+        static const PlanStep pendel[] = { { P::Intro, 8, 0, 1 }, { P::Groove, 16, 0.25f, 0.6f }, { P::Drop, 8, 0, 1 },
+            { P::Groove, 16, 0.3f, 0.6f }, { P::Release, 8, 0, 1 }, { P::Tension, 8, 0, 1 }, { P::Groove, 16, 0.35f, 0.5f },
+            { P::Drop, 8, 0, 1 }, { P::Tension, 8, 0.05f, 1 }, { P::Groove, 24, 0.38f, 0.5f } };
+        static const PlanStep falskt[] = { { P::Intro, 8, 0, 1 }, { P::Tension, 16, 0, 1 }, { P::Groove, 24, 0.25f, 0.6f },
+            { P::Release, 12, -0.1f, 1.2f }, { P::Drop, 4, -0.15f, 1 }, { P::Tension, 4, 0.05f, 1.1f }, { P::Groove, 40, 0.4f, 0.3f },
+            { P::Release, 20, 0, 1 } };
+        static const PlanStep dub[] = { { P::Intro, 16, 0.05f, 1 }, { P::Groove, 16, -0.05f, 0.6f }, { P::Drop, 16, -0.08f, 1 },
+            { P::Tension, 8, 0, 1 }, { P::Groove, 16, 0.18f, 0.6f }, { P::Drop, 16, -0.08f, 1 }, { P::Groove, 24, 0.28f, 0.5f },
+            { P::Release, 16, 0, 1 } };
+        static const PlanStep hart[] = { { P::Groove, 32, 0.3f, 0.4f }, { P::Drop, 4, 0, 1 }, { P::Groove, 32, 0.38f, 0.3f },
+            { P::Drop, 2, 0, 1 }, { P::Tension, 2, 0.1f, 1 }, { P::Groove, 40, 0.42f, 0.2f }, { P::Release, 16, 0.15f, 1 } };
+        static const PlanStep smyg[] = { { P::Intro, 32, -0.05f, 1.4f }, { P::Tension, 32, -0.1f, 1.2f }, { P::Groove, 32, 0.28f, 0.5f },
+            { P::Release, 32, 0.05f, 1 } };
+        static const PlanStep vagg[] = { { P::Groove, 16, 0.36f, 0.2f }, { P::Drop, 2, -0.25f, 1 }, { P::Groove, 16, 0.38f, 0.2f },
+            { P::Drop, 2, -0.25f, 1 }, { P::Groove, 16, 0.0f, 0.3f }, { P::Groove, 16, 0.35f, 0.3f }, { P::Drop, 4, -0.25f, 1 },
+            { P::Groove, 32, 0.42f, 0.1f }, { P::Release, 24, 0, 1 } };
+        switch (plan)
+        {
+            case PlanTrappan:    out = trappan; return (int) (sizeof (trappan) / sizeof (PlanStep));
+            case PlanHypnos:     out = hypnos;  return (int) (sizeof (hypnos) / sizeof (PlanStep));
+            case PlanPendel:     out = pendel;  return (int) (sizeof (pendel) / sizeof (PlanStep));
+            case PlanFalsktSlut: out = falskt;  return (int) (sizeof (falskt) / sizeof (PlanStep));
+            case PlanDubtunnel:  out = dub;     return (int) (sizeof (dub) / sizeof (PlanStep));
+            case PlanHartDirekt: out = hart;    return (int) (sizeof (hart) / sizeof (PlanStep));
+            case PlanSmyg:       out = smyg;    return (int) (sizeof (smyg) / sizeof (PlanStep));
+            case PlanBrandvagg:  out = vagg;    return (int) (sizeof (vagg) / sizeof (PlanStep));
+            default:             out = nullptr; return 0;
+        }
+    }
+
     void buildArc (int arc, Section* out, int& n, int& total) noexcept
     {
         Rng r (hashOf (used.seed, 0xA4C, (uint64_t) arc));
@@ -231,33 +287,108 @@ private:
         const bool first = arc == 0;
         const int target = first ? std::max (phrase * 4, used.songBars) : eternalArcLen();
         auto len = [&] (int minPhr, int maxPhr) { return phrase * r.range (minPhr, maxPhr); };
+        const float v = std::clamp (used.vari, 0.0f, 1.0f);
 
         n = 0;
         int pos = 0;
-        auto push = [&] (Phase p, int bars)
+        auto push = [&] (Phase p, int bars, float add = 0.0f, float mul = 1.0f)
         {
             if (n >= kMaxSections - 1) return;
             bars = std::max (phrase, (bars / phrase) * phrase);
             if (! first) bars = std::min (bars, target - pos);
             if (bars <= 0) return;
-            out[n++] = { p, pos, bars };
+            out[n++] = { p, pos, bars, add, mul };
             pos += bars;
         };
 
-        Phase p = Phase::Groove;
-        if (first) push (Phase::Intro, std::max (16, len (2, 3)));
-        while (pos < target - phrase * 2 && n < kMaxSections - 2)
+        // VARIATION: en båge (inte den första) kan få ett helt annat byggsätt
+        int plan = std::clamp (used.plan, 0, kNumPlans - 1);
         {
-            switch (p)
+            Rng pr (hashOf (used.seed, 0xB16, (uint64_t) arc));
+            if (! first && pr.chance (v * 0.45f)) plan = pr.range (0, kNumPlans - 1);
+        }
+
+        if (plan == PlanKlassisk)
+        {
+            Phase p = Phase::Groove;
+            if (first) push (Phase::Intro, std::max (16, len (2, 3)));
+            while (pos < target - phrase * 2 && n < kMaxSections - 2)
             {
-                case Phase::Groove:  push (p, std::max (16, len (2, 4))); p = r.chance (0.7f) ? Phase::Tension : Phase::Groove; break;
-                case Phase::Tension: push (p, std::max (8,  len (1, 2))); p = r.chance (0.75f) ? Phase::Drop : Phase::Groove; break;
-                case Phase::Drop:    push (p, r.chance (0.5f) ? 8 : 4);   p = Phase::Groove; break;
-                default:             push (Phase::Groove, 16);            p = Phase::Tension; break;
+                switch (p)
+                {
+                    case Phase::Groove:  push (p, std::max (16, len (2, 4))); p = r.chance (0.7f) ? Phase::Tension : Phase::Groove; break;
+                    case Phase::Tension: push (p, std::max (8,  len (1, 2))); p = r.chance (0.75f) ? Phase::Drop : Phase::Groove; break;
+                    case Phase::Drop:    push (p, r.chance (0.5f) ? 8 : 4);   p = Phase::Groove; break;
+                    default:             push (Phase::Groove, 16);            p = Phase::Tension; break;
+                }
+            }
+            if (first) push (Phase::Release, std::max (16, target - pos));
+            else if (target - pos > 0) push (r.chance (0.5f) ? Phase::Release : Phase::Groove, target - pos);
+            total = std::max (1, pos);
+            return;
+        }
+
+        // Mallen läggs ut, varieras och upprepas tills bågen är full
+        Section tmp[kMaxSections];
+        int tn = 0, tsum = 0;
+        if (plan == PlanKaosstorm)
+        {
+            static const Phase ph[] = { Phase::Groove, Phase::Groove, Phase::Tension, Phase::Drop, Phase::Release };
+            if (first) { tmp[tn++] = { Phase::Intro, 0, 16, 0, 1 }; tsum += 16; }
+            while (tsum < target && tn < kMaxSections - 2)
+            {
+                const Phase p = ph[r.range (0, 4)];
+                static const int lens[] = { 4, 8, 8, 16, 16, 32 };
+                int b = lens[r.range (0, 5)];
+                if (p == Phase::Drop) b = std::min (b, 8);
+                tmp[tn++] = { p, 0, b, (r.uni() - 0.4f) * 0.5f, 0.3f + r.uni() * 0.9f };
+                tsum += b;
             }
         }
-        if (first) push (Phase::Release, std::max (16, target - pos));
-        else if (target - pos > 0) push (r.chance (0.5f) ? Phase::Release : Phase::Groove, target - pos);
+        else
+        {
+            const PlanStep* t = nullptr;
+            const int sn = planSteps (plan, t);
+            int pass = 0;
+            while (tsum < target && tn < kMaxSections - 4 && pass < 8)
+            {
+                for (int i = 0; i < sn && tn < kMaxSections - 4; ++i)
+                {
+                    PlanStep st = t[i];
+                    if (st.p == Phase::Intro && (! first || pass > 0)) { if (i == 0) continue; st.p = Phase::Groove; }
+                    if (st.p == Phase::Release && ! first && i == sn - 1 && pass == 0 && r.chance (0.5f)) st.p = Phase::Groove;
+                    if (r.chance (v * 0.6f))   // längden: halva, tre kvart, en och en halv eller dubbla
+                    {
+                        static const float mul[] = { 0.5f, 0.75f, 1.5f, 2.0f };
+                        st.bars = std::max (2, (int) std::lround (st.bars * mul[r.range (0, 3)] / 4.0f) * 4);
+                    }
+                    const float de = (r.uni() - 0.5f) * 0.16f * v;
+                    if (i > 0 && st.p != Phase::Intro && r.chance (v * 0.15f)) continue;   // hoppa över en del
+                    tmp[tn++] = { st.p, 0, st.bars, st.add + de, st.mul };
+                    tsum += st.bars;
+                    if (r.chance (v * 0.12f) && tn < kMaxSections - 4)                    // ett oväntat break eller en extra våg
+                    {
+                        const bool brk = r.chance (0.5f);
+                        tmp[tn++] = brk ? Section { Phase::Drop, 0, 4, 0, 1 } : Section { Phase::Groove, 0, 8, 0.1f, 0.5f };
+                        tsum += brk ? 4 : 8;
+                    }
+                }
+                ++pass;
+            }
+            if (tn > 3 && r.chance (v * 0.5f))   // två grannar byter plats
+            {
+                const int a = 1 + r.range (0, tn - 3);
+                std::swap (tmp[a], tmp[a + 1]);
+            }
+        }
+        // sträck så att delarna fyller bågen
+        const double k = tsum > 0 ? (double) target / (double) tsum : 1.0;
+        for (int i = 0; i < tn && pos < target; ++i)
+        {
+            const int b = (i == tn - 1) ? target - pos : (int) std::lround (tmp[i].bars * k);
+            push (tmp[i].phase, b, tmp[i].eAdd, tmp[i].eMul);
+        }
+        if (pos < target && n > 0 && n < kMaxSections - 1) push (Phase::Groove, target - pos);
         total = std::max (1, pos);
     }
 
@@ -411,7 +542,9 @@ private:
             if (state.preDrop) state.fill = true;
         }
 
-        const float e = used.energyAuto ? energyOf (ph, t) : std::clamp (used.energyManual, 0.0f, 1.0f);
+        const float eBase = energyOf (ph, t);
+        const float shaped = 0.5f + (eBase - 0.5f) * secs[si].eMul + secs[si].eAdd;
+        const float e = used.energyAuto ? std::clamp (shaped, 0.05f, 1.0f) : std::clamp (used.energyManual, 0.0f, 1.0f);
         state.energy = e;
 
         // Stilmix: ett spår per fras byter till den nya stilen (bas sist, kick först)

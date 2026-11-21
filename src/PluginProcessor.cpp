@@ -100,6 +100,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "evighet", 1 }, "EVIGHET", true));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "stilVandring", 1 }, "STILVANDRING", true));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "tonVandring", 1 }, "TONVANDRING", true));
+    // BYGGSÄTT och VARIATION: hur låtbågen byggs, och hur olika varje båge blir
+    {
+        StringArray plans;
+        for (int i = 0; i < kolv::kNumPlans; ++i) plans.add (String::fromUTF8 ("BYGGSÄTT: ") + String::fromUTF8 (kolv::planName (i)));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { "byggsatt", 1 }, String::fromUTF8 ("BYGGSÄTT"), plans, 0));
+    }
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "variation", 1 }, "VARIATION", NormalisableRange<float> (0.0f, 1.0f), 0.5f, pct));
     {
         StringArray kits { String::fromUTF8 ("AUTO (följer stilen)") };
         for (int i = 0; i < kNumKits; ++i) kits.add (String::fromUTF8 (kKits[i].name));
@@ -196,7 +203,7 @@ KolvProcessor::KolvProcessor()
     pSeed = get ("seed"); pStil = get ("stil"); pKaos = get ("kaos"); pSvaj = get ("svaj"); pFras = get ("fras"); pLangd = get ("langd");
     pEnergiAuto = get ("energiAuto"); pEnergi = get ("energi"); pSvang = get ("svang"); pPump = get ("pump");
     pRot = get ("rot"); pVolym = get ("volym"); pTempo = get ("tempo"); pSpela = get ("spela"); pMidiUt = get ("midiUt");
-    pKanaler = get ("kanaler"); pEvighet = get ("evighet"); pStilVandring = get ("stilVandring"); pTonVandring = get ("tonVandring");
+    pKanaler = get ("kanaler"); pEvighet = get ("evighet"); pStilVandring = get ("stilVandring"); pTonVandring = get ("tonVandring"); pByggsatt = get ("byggsatt"); pVariation = get ("variation");
     for (int i = 0; i < kLanes; ++i)
     {
         pLevel[(size_t) i] = apvts.getRawParameterValue (laneId ("lvl", i));
@@ -272,6 +279,8 @@ Settings KolvProcessor::buildSettings()
     s.eternity = pEvighet->load() > 0.5f;
     s.styleWander = pStilVandring->load() > 0.5f;
     s.keyWander = pTonVandring->load() > 0.5f;
+    s.plan = juce::jlimit (0, kolv::kNumPlans - 1, (int) pByggsatt->load());
+    s.vari = pVariation->load();
     for (int i = 0; i < kLanes; ++i) s.locked[i] = pLock[(size_t) i]->load() > 0.5f;
     for (int i = 0; i < kLanes; ++i) { const int c = juce::roundToInt (pLen[(size_t) i]->load()); s.laneLen[i] = c > 0 ? c + 2 : 0; }
 
