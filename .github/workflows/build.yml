@@ -61,7 +61,17 @@ jobs:
               codesign --force --deep --sign - "$name/KOLV/$b"
             done
             (cd "$name" && ditto -c -k --keepParent KOLV ../KOLV-macOS-$name.zip)
+            # ännu mindre: en zip per format (VST3, AU, app), runt 25 MB var
+            for fmt in VST3:KOLV.vst3 AU:KOLV.component App:KOLV.app; do
+              tag=${fmt%%:*}; b=${fmt#*:}
+              rm -rf "one" && mkdir -p one/KOLV
+              cp -R "$name/KOLV/$b" one/KOLV/
+              [ "$tag" != App ] && cp "$name/KOLV/installera.command" one/KOLV/
+              (cd one && ditto -c -k --keepParent KOLV ../KOLV-macOS-$name-$tag.zip)
+            done
+            rm -rf one
           done
+          rm -f KOLV-macOS.zip   # den universella (~150 MB) behövs inte längre
           ls -la *.zip
 
 
@@ -74,7 +84,7 @@ jobs:
           TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('bygge-{0}', github.run_number) }}
         run: |
           gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1 || \
-            gh release create "$TAG" -R "${{ github.repository }}" --target "${{ github.sha }}" --title "KOLV $TAG" --notes "Ladda ner KOLV-macOS.zip (Mac) eller KOLV-Windows.zip (Windows) nedan. Installera enligt README." --latest || true
+            gh release create "$TAG" -R "${{ github.repository }}" --target "${{ github.sha }}" --title "KOLV $TAG" --notes "Mac: KOLV-macOS-AppleSilicon (M1/M2/M3/M4) eller KOLV-macOS-Intel. Välj VST3, AU eller App, eller hela paketet. Windows: KOLV-Windows-VST3. Installera enligt README." --latest || true
           sleep 5
           gh release upload "$TAG" dist/KOLV-macOS*.zip -R "${{ github.repository }}" --clobber
 
@@ -85,9 +95,7 @@ jobs:
           retention-days: 3
           name: KOLV-macOS
           path: |
-            dist/KOLV-macOS.zip
-            dist/KOLV-macOS-AppleSilicon.zip
-            dist/KOLV-macOS-Intel.zip
+            dist/KOLV-macOS-*.zip
 
 
   windows:
@@ -110,6 +118,13 @@ jobs:
           Copy-Item "$ART/Standalone/KOLV.exe" dist/KOLV/
           Copy-Item scripts/installera.bat dist/KOLV/
           Compress-Archive -Path dist/KOLV -DestinationPath dist/KOLV-Windows.zip
+          # en zip per format också
+          New-Item -ItemType Directory -Force dist/vst3/KOLV, dist/app/KOLV | Out-Null
+          Copy-Item -Recurse dist/KOLV/KOLV.vst3 dist/vst3/KOLV/
+          Copy-Item dist/KOLV/installera.bat dist/vst3/KOLV/
+          Copy-Item dist/KOLV/KOLV.exe dist/app/KOLV/
+          Compress-Archive -Path dist/vst3/KOLV -DestinationPath dist/KOLV-Windows-VST3.zip
+          Compress-Archive -Path dist/app/KOLV -DestinationPath dist/KOLV-Windows-App.zip
 
 
       # Direkt till releasen (fungerar även när kontots artefaktlagring är full)
@@ -121,9 +136,9 @@ jobs:
           TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('bygge-{0}', github.run_number) }}
         run: |
           gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1 || \
-            gh release create "$TAG" -R "${{ github.repository }}" --target "${{ github.sha }}" --title "KOLV $TAG" --notes "Ladda ner KOLV-macOS.zip (Mac) eller KOLV-Windows.zip (Windows) nedan. Installera enligt README." --latest || true
+            gh release create "$TAG" -R "${{ github.repository }}" --target "${{ github.sha }}" --title "KOLV $TAG" --notes "Mac: KOLV-macOS-AppleSilicon (M1/M2/M3/M4) eller KOLV-macOS-Intel. Välj VST3, AU eller App, eller hela paketet. Windows: KOLV-Windows-VST3. Installera enligt README." --latest || true
           sleep 5
-          gh release upload "$TAG" dist/KOLV-Windows.zip -R "${{ github.repository }}" --clobber
+          gh release upload "$TAG" dist/KOLV-Windows.zip dist/KOLV-Windows-VST3.zip dist/KOLV-Windows-App.zip -R "${{ github.repository }}" --clobber
 
       - name: Ladda upp
         continue-on-error: true
@@ -165,6 +180,8 @@ jobs:
           cp scripts/installera-linux.sh dist/KOLV/
           chmod +x dist/KOLV/installera-linux.sh
           cd dist && zip -r -y KOLV-Linux.zip KOLV
+          mkdir -p v/KOLV l/KOLV && cp -R KOLV/KOLV.vst3 KOLV/installera-linux.sh v/KOLV/ && cp -R KOLV/KOLV.lv2 KOLV/installera-linux.sh l/KOLV/
+          (cd v && zip -r -y ../KOLV-Linux-VST3.zip KOLV) && (cd l && zip -r -y ../KOLV-Linux-LV2.zip KOLV)
 
 
       # Direkt till releasen (fungerar även när kontots artefaktlagring är full)
@@ -176,9 +193,9 @@ jobs:
           TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('bygge-{0}', github.run_number) }}
         run: |
           gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1 || \
-            gh release create "$TAG" -R "${{ github.repository }}" --target "${{ github.sha }}" --title "KOLV $TAG" --notes "Ladda ner KOLV-macOS.zip (Mac) eller KOLV-Windows.zip (Windows) nedan. Installera enligt README." --latest || true
+            gh release create "$TAG" -R "${{ github.repository }}" --target "${{ github.sha }}" --title "KOLV $TAG" --notes "Mac: KOLV-macOS-AppleSilicon (M1/M2/M3/M4) eller KOLV-macOS-Intel. Välj VST3, AU eller App, eller hela paketet. Windows: KOLV-Windows-VST3. Installera enligt README." --latest || true
           sleep 5
-          gh release upload "$TAG" dist/KOLV-Linux.zip -R "${{ github.repository }}" --clobber
+          gh release upload "$TAG" dist/KOLV-Linux.zip dist/KOLV-Linux-VST3.zip dist/KOLV-Linux-LV2.zip -R "${{ github.repository }}" --clobber
 
       - name: Ladda upp
         continue-on-error: true
