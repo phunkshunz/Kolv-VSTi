@@ -59,7 +59,7 @@ int main()
     };
     // 2. DRAG: basen 12 ms sent, perc 6 ms före, kicken orörd
     {
-        Sequencer g; g.settings.seed = 126; g.groove.dragMs[Bass] = 12; g.groove.dragMs[Hat] = -6;
+        Sequencer g; g.settings.seed = 126; g.settings.style = 2; g.groove.dragMs[Bass] = 12;   // fast stil: AUTO-stilen ändras när nya stilar läggs till g.groove.dragMs[Hat] = -6;
         double mb, mp, mk; int cb, cp, ck;
         compare (g, Bass, mb, cb); compare (g, Hat, mp, cp); compare (g, Kick, mk, ck);
         std::printf ("DRAG     bass %+.1f ms (%d hits), hat %+.1f ms (%d), kick %+.1f ms\n", mb, cb, mp, cp, mk);
