@@ -216,6 +216,27 @@ inline const Style kStyles[] = {
       { { 16, 0, 0, 0 }, { 14, 16, 10, 0 }, { 3, 5, 7, 0 } },
       { 0, 1, 1.5f, 1.5f, 3.5f, 0 }, { 0.5f, 1.5f, 1, 1, 0.8f, 3 },
       0.1f, 0.6f, 0.2f, 0.55f, 0.95f, { 0, 0, 12, 3, 7, 10, 1, 12 }, { 15, 16, 7, 1 }, 0.3f },
+    // ---- RELEASE-stilar (v1.9): raka, tajta, färdiga att släppa. Clap på 2 och 4, rullande bas ----
+    { "HARDGROOVE", "909-hardgroove: tape-hats, rullande toms, rullande bas, clap 2 och 4", 132, 0.04f, 0.03f,
+      { "X...x...x...x...", "gxOxgxOxgxOxgxOx", "....X.......X...", "..x..x.x..x..xx.", "..xx..xo..xx..x5", "................" },
+      { "", "xxxxxxxxxxxxxxxx", "....x..x....x.xx", "xxxxxxxxxxxxxxxx", "..xx..xx..xx..xx", "..x.......x....." },
+      { { 16, 0, 0, 0 }, { 16, 0, 0, 0 }, { 16, 0, 0, 0 } },
+      { 0, 1.5f, 1, 3, 1.5f, 0.3f }, { 1.2f, 1.5f, 0.2f, 0.2f, 1.2f, 0.8f },
+      0.15f, 0.5f, 0.2f, 0.75f, 0.35f, { 0, 0, 0, 12, 7, 0, 3, 0 }, { 4, 13, 23, 24 }, 0.12f },
+
+    { "DRUMCODE RULL", "Svensk 90-tals loop: offbeat hat, rim-slinga, clap 2 och 4, bas som rullar efter kicken", 130, 0.0f, 0.02f,
+      { "X...x...x...x...", "..O...O...O...O.", "....X.......X...", "..x..x...x..x.x.", ".xxx.xxx.xxx.xxo", "................" },
+      { "", "x.x.x.x.x.x.x.x.", "....x.......x..x", "xxxxxxxxxxxxxxxx", ".xxx.xxx.xxx.xxx", "......x.......x." },
+      { { 16, 0, 0, 0 }, { 16, 0, 0, 0 }, { 16, 0, 0, 0 } },
+      { 0, 1, 0.8f, 3, 1.5f, 0.3f }, { 1.5f, 1.2f, 0.2f, 0.2f, 1.2f, 0.8f },
+      0.15f, 0.6f, 0.2f, 0.65f, 0.3f, { 0, 0, 0, 0, 12, 7, 0, 0 }, { 8, 22, 24, 13 }, 0.08f },
+
+    { "PEAK RIDE", "Peak-time: ride på offbeats, 16-dels hats, offbeat-bas med oktavsprång", 134, 0.0f, 0.02f,
+      { "X...x...x...x...", "xxxxxxxxxxxxxxxx", "....X.......X..x", "..x...x...x...x.", "..x...o...x...5.", "................" },
+      { "", "xxxxxxxxxxxxxxxx", "....x..x....x.xx", "..x...x...x...x.", "..x.x.x.x.x.x.xx", "..x.......x....." },
+      { { 16, 0, 0, 0 }, { 16, 0, 0, 0 }, { 16, 0, 0, 0 } },
+      { 0, 1.2f, 1, 1.5f, 2, 0.4f }, { 1, 1.5f, 0.2f, 0.2f, 1.2f, 1 },
+      0.15f, 0.7f, 0.2f, 0.8f, 0.35f, { 0, 0, 0, 12, 7, 0, 0, 3 }, { 22, 23, 13, 20 }, 0.15f },
 };
 
 constexpr int kNumStyles = (int) (sizeof (kStyles) / sizeof (kStyles[0]));

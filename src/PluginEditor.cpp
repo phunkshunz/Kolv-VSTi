@@ -172,7 +172,7 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
     kanaler.setTooltip (u8 ("MIDI UT: GM-kanaler eller ett spår per kanal (KICK 1 ... STAB 6)."));
     for (auto* b : { &stil, &fras, &langd, &rot, &kanaler, &kit }) addAndMakeVisible (*b);
 
-    for (auto* b : { &energiAuto, &spela, &midiUt, &multiUt, &evighet, &stilVandring, &tonVandring })
+    for (auto* b : { &energiAuto, &spela, &midiUt, &multiUt, &evighet, &tajt, &stilVandring, &tonVandring })
     {
         b->setClickingTogglesState (true);
         addAndMakeVisible (*b);
@@ -183,6 +183,8 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
     multiUtAtt      = std::make_unique<BtnAtt> (s, "multiUt", multiUt);
     multiUt.setTooltip (u8 ("PÅ: varje spår får egen utgång i DAW:en (KICK, HAT ...). AV: allt i huvudutgången."));
     evighetAtt      = std::make_unique<BtnAtt> (s, "evighet", evighet);
+    tajtAtt         = std::make_unique<BtnAtt> (s, "tajt", tajt);
+    tajt.setTooltip (u8 ("PÅ: allt slår rakt på rutnätet (bara SVÄNG svänger) och HAT, CLICK och PERC går i 16 steg. AV: KOLVs mikrotajming, gung och polymeter."));
     stilVandringAtt = std::make_unique<BtnAtt> (s, "stilVandring", stilVandring);
     tonVandringAtt  = std::make_unique<BtnAtt> (s, "tonVandring", tonVandring);
     energiAuto.setTooltip (u8 ("På: låtens båge styr energin. Av: ENERGI-ratten styr, live."));
@@ -457,7 +459,7 @@ void KolvPanel::showTab (int t)
         tabBtn[(size_t) i].setColour (juce::TextButton::buttonColourId, i == tab ? sodiumDk : raised);
     const bool d = tab == 0, b = tab == 1, st = tab == 2;
     for (juce::Component* c : std::initializer_list<juce::Component*> { &seed, &kaos, &svaj, &energi, &svang, &pump, &volym, &dice, &stil, &fras, &langd, &rot, &kanaler, &kit,
-                                &kitDice, &energiAuto, &midiUt, &multiUt, &evighet, &stilVandring, &tonVandring, &learnBtn, &gillaBtn, &angraBtn, &exportBtn,
+                                &kitDice, &energiAuto, &midiUt, &multiUt, &evighet, &tajt, &stilVandring, &tonVandring, &learnBtn, &gillaBtn, &angraBtn, &exportBtn,
                                 &bibBtn, &bibMenuBtn, &betoning, &byggsatt, &variation })
         c->setVisible (d);
     tempo.setVisible (d && proc.isStandalone());
@@ -1163,7 +1165,14 @@ void KolvPanel::resized()
 
     c.removeFromLeft (16);
     auto toggles = c.removeFromLeft (140);
-    for (auto* b : { &evighet, &stilVandring, &tonVandring })
+    {
+        auto line = toggles.removeFromTop (28).reduced (0, 2);
+        evighet.setBounds (line.removeFromLeft (line.getWidth() / 2 - 2));
+        line.removeFromLeft (4);
+        tajt.setBounds (line);
+        toggles.removeFromTop (4);
+    }
+    for (auto* b : { &stilVandring, &tonVandring })
     {
         b->setBounds (toggles.removeFromTop (28).reduced (0, 2));
         toggles.removeFromTop (4);

@@ -98,6 +98,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "kanaler", 1 }, "MIDI-KANALER",
                                                    StringArray { String::fromUTF8 ("GM (trummor 10)"), String::fromUTF8 ("ETT PER SPÅR") }, 1));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "evighet", 1 }, "EVIGHET", true));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "tajt", 1 }, "TAJT", true));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "stilVandring", 1 }, "STILVANDRING", true));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "tonVandring", 1 }, "TONVANDRING", true));
     // BYGGSÄTT och VARIATION: hur låtbågen byggs, och hur olika varje båge blir
@@ -144,7 +145,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
         //                     mål      spår   steg slag rot takt djup  decay
         const float def[kBanor][8] = { { BEko,     Stab, 8, 3, 2, 1, 0.8f, 0.35f },
                                        { BFilter,  Hat, 16, 5, 0, 1, 0.6f, 0.25f },
-                                       { BStutter, Perc, 13, 2, 0, 1, 0.5f, 0.2f },
+                                       { BOff,     Perc, 13, 2, 0, 1, 0.5f, 0.2f },   // var Stutter: gav triolkänsla
                                        { BM1,      Bass, 7, 3, 0, 2, 0.4f, 0.5f },
                                        { BOff,     Click, 16, 4, 0, 1, 0.7f, 0.3f },
                                        { BOff,     Stab, 12, 5, 0, 4, 0.7f, 0.3f },
@@ -203,7 +204,7 @@ KolvProcessor::KolvProcessor()
     pSeed = get ("seed"); pStil = get ("stil"); pKaos = get ("kaos"); pSvaj = get ("svaj"); pFras = get ("fras"); pLangd = get ("langd");
     pEnergiAuto = get ("energiAuto"); pEnergi = get ("energi"); pSvang = get ("svang"); pPump = get ("pump");
     pRot = get ("rot"); pVolym = get ("volym"); pTempo = get ("tempo"); pSpela = get ("spela"); pMidiUt = get ("midiUt");
-    pKanaler = get ("kanaler"); pEvighet = get ("evighet"); pStilVandring = get ("stilVandring"); pTonVandring = get ("tonVandring"); pByggsatt = get ("byggsatt"); pVariation = get ("variation");
+    pKanaler = get ("kanaler"); pEvighet = get ("evighet"); pTajt = get ("tajt"); pStilVandring = get ("stilVandring"); pTonVandring = get ("tonVandring"); pByggsatt = get ("byggsatt"); pVariation = get ("variation");
     for (int i = 0; i < kLanes; ++i)
     {
         pLevel[(size_t) i] = apvts.getRawParameterValue (laneId ("lvl", i));
@@ -277,6 +278,7 @@ Settings KolvProcessor::buildSettings()
     s.energyAuto = pEnergiAuto->load() > 0.5f;
     s.energyManual = pEnergi->load();
     s.eternity = pEvighet->load() > 0.5f;
+    s.tight = pTajt->load() > 0.5f;
     s.styleWander = pStilVandring->load() > 0.5f;
     s.keyWander = pTonVandring->load() > 0.5f;
     s.plan = juce::jlimit (0, kolv::kNumPlans - 1, (int) pByggsatt->load());

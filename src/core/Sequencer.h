@@ -161,15 +161,20 @@ public:
                 }
 
                 double late = s.micro;
-                if (nav.on)
+                if (settings.tight)
+                {
+                    // TAJT: rakt på rutnätet, bara användarens SVÄNG-ratt får dra udda 16-delar
+                    late = ((k & 1) == 1 && l != Kick) ? 0.25 * std::min (1.0f, swing) : 0.0;
+                }
+                else if (nav.on)
                 {
                     // NAV: BETONGs swing i stället för KOLVs egen, och BETONGs släp
                     if ((k & 1) == 1 && l != Kick) late += 0.5 * std::clamp (nav.swing, 0.0f, 0.75f);
                     late += (double) std::clamp (l == Kick || l == Bass ? nav.kickMs : nav.pocketMs, 0.0f, 60.0f) * stepsPerMs;
                 }
                 else if ((k & 1) == 1 && l != Kick) late += 0.25 * std::min (1.0f, swing + settings.styleRef (st.style).swing + st.swingMod);
-                if (l == Stab) late += st.stabDrift;
-                if (groove.active())
+                if (l == Stab && ! settings.tight) late += st.stabDrift;
+                if (groove.active() && ! settings.tight)
                 {
                     double ms = groove.dragMs[l];
                     if (l != Kick)

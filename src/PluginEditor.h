@@ -62,8 +62,8 @@ private:
     void libraryMenu();
     int lastKit = -2;
     juce::TextButton energiAuto { "AUTO" }, spela { "SPELA" }, midiUt { "MIDI UT" }, multiUt { "MULTI UT" },
-                     evighet { "EVIGHET" }, stilVandring { "STILVANDRING" }, tonVandring { "TONVANDRING" };
-    std::unique_ptr<BtnAtt> energiAutoAtt, spelaAtt, midiUtAtt, multiUtAtt, evighetAtt, stilVandringAtt, tonVandringAtt;
+                     evighet { "EVIGHET" }, tajt { "TAJT" }, stilVandring { "STILVANDRING" }, tonVandring { "TONVANDRING" };
+    std::unique_ptr<BtnAtt> energiAutoAtt, spelaAtt, midiUtAtt, multiUtAtt, evighetAtt, tajtAtt, stilVandringAtt, tonVandringAtt;
     juce::TextButton learnBtn, gillaBtn { "GILLA" }, angraBtn, exportBtn { "EXPORT MIDI..." };
     juce::String status;
 

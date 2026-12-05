@@ -159,6 +159,8 @@ inline constexpr Par kOrdlista[] =
     { "SPELA", "PLAY" },
     { "MIDI UT", "MIDI OUT" },
     { "EVIGHET", "ENDLESS" },
+    { "TAJT", "TIGHT" },
+    { "PÅ: allt slår rakt på rutnätet (bara SVÄNG svänger) och HAT, CLICK och PERC går i 16 steg. AV: KOLVs mikrotajming, gung och polymeter.", "ON: everything hits straight on the grid (only the GROOVE knob adds swing) and HAT, CLICK and PERC run 16 steps. OFF: KOLV's micro-timing, groove and polymeter." },
     { "STILVANDRING", "STYLE DRIFT" },
     { "TONVANDRING", "KEY DRIFT" },
     { "GILLA", "LIKE" },

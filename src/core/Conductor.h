@@ -124,6 +124,12 @@ struct Settings
     float vari = 0.5f;       // VARIATION: hur olika varje båge blir
     bool locked[kLanes] = {};
     int laneLen[kLanes] = {};  // LÄNGD per spår: 0 = AUTO (stilen bestämmer), annars 3..32 steg (polymeter)
+    bool tight = false;        // TAJT: allt på rutnätet (bara SVÄNG-ratten svänger), HAT/CLICK/PERC hålls på 16 steg
+    int effLen (int l) const noexcept
+    {
+        if (laneLen[l] >= 3) return laneLen[l];
+        return (tight && (l == 1 || l == 2 || l == 3)) ? 16 : 0;   // HAT, CLICK, PERC
+    }
 
     const Style* custom = nullptr;  // LÄRD stil (ägs av pluginet)
     uint32_t customVersion = 0;
@@ -596,7 +602,7 @@ private:
         // LÄNGD: spår med egen längd hålls på den, mönstret upprepas för att fylla ut
         for (int l = 0; l < kLanes; ++l)
         {
-            const int L = used.laneLen[l];
+            const int L = used.effLen (l);
             if (L < 3) continue;
             if (state.lanes[l].length != L) fitLength (state.lanes[l], L);
             if (base[l].length != L) fitLength (base[l], L);
@@ -929,7 +935,7 @@ private:
 
     void changeLength (LaneGenome& g, Rng& r, int lane) const noexcept
     {
-        if (used.laneLen[lane] >= 3) return;   // användaren har bestämt längden
+        if (used.effLen (lane) >= 3) return;   // användaren (eller TAJT) har bestämt längden
         const int row = lane == Hat ? 0 : (lane == Click ? 1 : (lane == Perc ? 2 : -1));
         if (row < 0) return;
         int opts[4], n = 0;

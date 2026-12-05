@@ -71,6 +71,11 @@ inline constexpr Kit kKits[] = {
     { "Kall Precision", "Mörkt och vasst", "K26_Rund_Minimal", "H31_Tight_Kall", "H33_Open_Vass", "C21_Clap_Mork", "P52_Plat_Kort", "P47_Clave_Clean", "B18_Tech_Pluck_F", "S08_Minor_Ring_Fm" },
     { "Mörk Skiftgång", "Mörkt och vasst", "K22_Grund_Techno_F", "H28_Tight_Tick", "H35_Open_Stal", "C22_Clap_Hard", "P50_Ror_Mork", "P22_Rim_Crack", "B21_Techno_Bas_F", "S02_Dub_Fm7_Echo" },
     { "Stålhatt", "Mörkt och vasst", "K13_Stampen", "H32_Tight_Fet", "H34_Open_Mork", "C23_Clap_Kort", "P49_Tom_Djup", "P18_Anvil", "B15_Grind_FM_Bass_F", "S12_Industrial_Stab_Fm" },
+    // ---- RELEASE-kit (v1.9): de bästa kombinationerna för raka, färdiga spår ----
+    { "Hardgroove Tape", "Release", "K15_Hardgroove_909", "H12_Hat_Tape_909", "H10_Open_Trash", "C22_Clap_Hard", "P43_Tom_909_Low", "P44_Tom_909_Mid", "B21_Techno_Bas_F", "S02_Dub_Fm7_Echo" },
+    { "Drumcode Rull", "Release", "K23_Peak_Punch", "H14_Hat_Closed_Crisp", "H33_Open_Vass", "C10_Clap_Stack_Hard", "P22_Rim_Crack", "C19_Rim_909", "B01_Sub_Roll_F", "S14_Dub_Stab_Dirty_Fm" },
+    { "Peak Ride", "Release", "K27_909_Classic", "H17_Closed_Clean", "H16_Ride_Tech", "C08_Clap_Warehouse", "H16_Ride_Tech", "H20_Ride_Clean", "B22_Offbeat_Ren_F", "S09_Fifths_Stab_F" },
+    { "Dub Djup", "Release", "K24_Berlin_Deep_F", "H18_Closed_Tight", "H34_Open_Mork", "C21_Clap_Mork", "P51_Rim_Djup", "P49_Tom_Djup", "B20_Sub_Sine_F", "S02_Dub_Fm7_Echo" },
 };
 inline constexpr int kNumKits = (int) (sizeof (kKits) / sizeof (kKits[0]));
 
@@ -98,6 +103,9 @@ inline constexpr const char* kStyleKits[][5] = {
     { "Vass Klapp", "Svart Rör", "Precisionsverk", "Hardgroove 909", nullptr },           // STAMP
     { "Tunga Hattar", "Nattskift", "Stålhatt", "Bunker 140", nullptr },                        // FEBER
     { "Kall Precision", "Svart Rör", "Acid Ren", "Mörk Skiftgång", nullptr },             // SKRUV
+    { "Hardgroove Tape", "Hardgroove 909", "Hardgroove 97", "Svensk Loop", nullptr },     // HARDGROOVE
+    { "Drumcode Rull", "Svensk Loop", "Hardgroove Tape", "Mörk Skiftgång", nullptr },      // DRUMCODE RULL
+    { "Peak Ride", "Peak Time Ren", "Drumcode Rull", "Dub Djup", nullptr },                // PEAK RIDE
 };
 inline constexpr int kNumStyleKitRows = (int) (sizeof (kStyleKits) / sizeof (kStyleKits[0]));
 
