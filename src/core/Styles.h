@@ -233,7 +233,7 @@ inline const Style kStyles[] = {
 
     { "PEAK RIDE", "Peak-time: ride på offbeats, 16-dels hats, offbeat-bas med oktavsprång", 134, 0.0f, 0.02f,
       { "X...x...x...x...", "xxxxxxxxxxxxxxxx", "....X.......X..x", "..x...x...x...x.", "..x...o...x...5.", "................" },
-      { "", "xxxxxxxxxxxxxxxx", "....x..x....x.xx", "..x...x...x...x.", "..x.x.x.x.x.x.xx", "..x.......x....." },
+      { "", "xxxxxxxxxxxxxxxx", "....x..x....x.xx", "..x...x...x...x.", "..x..xx...x..xx.", "..x.......x....." },
       { { 16, 0, 0, 0 }, { 16, 0, 0, 0 }, { 16, 0, 0, 0 } },
       { 0, 1.2f, 1, 1.5f, 2, 0.4f }, { 1, 1.5f, 0.2f, 0.2f, 1.2f, 1 },
       0.15f, 0.7f, 0.2f, 0.8f, 0.35f, { 0, 0, 0, 12, 7, 0, 0, 3 }, { 22, 23, 13, 20 }, 0.15f },
