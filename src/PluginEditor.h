@@ -74,6 +74,12 @@ private:
 
     std::array<juce::TextButton, kolv::kLanes> lockBtn;
     std::array<std::unique_ptr<BtnAtt>, kolv::kLanes> lockAtt;
+    std::array<juce::TextButton, kolv::kLanes> egenBtn;     // EGEN: knappa in egna steg
+    std::array<std::unique_ptr<BtnAtt>, kolv::kLanes> egenAtt;
+    juce::TextButton baraMidi { "BARA MIDI" };
+    std::unique_ptr<BtnAtt> baraMidiAtt;
+    void toggleStep (int lane, int step, bool accent);
+    void chooseOwnSound (int lane);
     std::array<juce::ComboBox, kolv::kLanes> lenBox;
     std::array<std::unique_ptr<BoxAtt>, kolv::kLanes> lenAtt;
     std::array<Knob, kolv::kLanes> levelKnob, ekoKnob, tonKnob, tatKnob;

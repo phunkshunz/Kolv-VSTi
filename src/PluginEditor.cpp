@@ -184,6 +184,10 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
     multiUt.setTooltip (u8 ("PÅ: varje spår får egen utgång i DAW:en (KICK, HAT ...). AV: allt i huvudutgången."));
     evighetAtt      = std::make_unique<BtnAtt> (s, "evighet", evighet);
     tajtAtt         = std::make_unique<BtnAtt> (s, "tajt", tajt);
+    baraMidi.setClickingTogglesState (true);
+    addAndMakeVisible (baraMidi);
+    baraMidiAtt     = std::make_unique<BtnAtt> (s, "baraMidi", baraMidi);
+    baraMidi.setTooltip (u8 ("PÅ: KOLV blir en ren sekvenser. Ljudet tystas och noterna går ut som MIDI till dina egna instrument."));
     tajt.setTooltip (u8 ("PÅ: allt slår rakt på rutnätet (bara SVÄNG svänger) och HAT, CLICK och PERC går i 16 steg. AV: KOLVs mikrotajming, gung och polymeter."));
     stilVandringAtt = std::make_unique<BtnAtt> (s, "stilVandring", stilVandring);
     tonVandringAtt  = std::make_unique<BtnAtt> (s, "tonVandring", tonVandring);
@@ -218,6 +222,13 @@ KolvPanel::KolvPanel (KolvProcessor& p) : proc (p)
         b.setTooltip (u8 ("Frys spåret: inga mutationer, ingen klangvandring"));
         addAndMakeVisible (b);
         lockAtt[(size_t) i] = std::make_unique<BtnAtt> (s, "las" + juce::String (i), b);
+
+        auto& eb = egenBtn[(size_t) i];
+        eb.setButtonText ("EGEN");
+        eb.setClickingTogglesState (true);
+        eb.setTooltip (u8 ("PÅ: spåret spelar dina egna 16 steg. Klicka i rutnätet för att sätta steg, högerklick (eller shift) för accent. AV: KOLV bygger mönstret."));
+        addAndMakeVisible (eb);
+        egenAtt[(size_t) i] = std::make_unique<BtnAtt> (s, "egen" + juce::String (i), eb);
 
         auto& lb = lenBox[(size_t) i];
         lb.addItem ("AUTO", 1);
@@ -392,7 +403,7 @@ KolvPanel::~KolvPanel()
 // ---------------- demo ----------------
 void KolvPanel::setupDemo()
 {
-    std::vector<juce::Component*> l { &seed, &dice, &kitDice, &kit, &rot, &fras, &langd, &kanaler, &pump, &midiUt, &multiUt, &evighet, &stilVandring,
+    std::vector<juce::Component*> l { &seed, &dice, &kitDice, &kit, &rot, &fras, &langd, &kanaler, &pump, &midiUt, &baraMidi, &multiUt, &evighet, &stilVandring,
                                       &tonVandring, &learnBtn, &gillaBtn, &angraBtn, &exportBtn, &gnistaBtn, &banorDice,
                                       &skev, &ekoFb, &ekoTon, &ekoNiv, &ekoTid, &muller, &tryck, &morker };
     for (int i = 0; i < kolv::kLanes; ++i)
@@ -459,7 +470,7 @@ void KolvPanel::showTab (int t)
         tabBtn[(size_t) i].setColour (juce::TextButton::buttonColourId, i == tab ? sodiumDk : raised);
     const bool d = tab == 0, b = tab == 1, st = tab == 2;
     for (juce::Component* c : std::initializer_list<juce::Component*> { &seed, &kaos, &svaj, &energi, &svang, &pump, &volym, &dice, &stil, &fras, &langd, &rot, &kanaler, &kit,
-                                &kitDice, &energiAuto, &midiUt, &multiUt, &evighet, &tajt, &stilVandring, &tonVandring, &learnBtn, &gillaBtn, &angraBtn, &exportBtn,
+                                &kitDice, &energiAuto, &midiUt, &multiUt, &evighet, &tajt, &baraMidi, &stilVandring, &tonVandring, &learnBtn, &gillaBtn, &angraBtn, &exportBtn,
                                 &bibBtn, &bibMenuBtn, &betoning, &byggsatt, &variation })
         c->setVisible (d);
     tempo.setVisible (d && proc.isStandalone());
@@ -643,6 +654,8 @@ void KolvPanel::slotMenu (int lane)
         for (int i = 0; i < juce::jmin (400, mine.size()); ++i)
             sub.addItem (5000 + i, kolv::UserLibrary::displayName (mine[i]), true, ! loaded && src == mine[i]);
         if (mine.isEmpty()) sub.addItem (14, u8 ("Läs in ditt bibliotek..."));
+        sub.addSeparator();
+        sub.addItem (16, u8 ("Ladda egen WAV..."));
         m.addSubMenu (u8 ("Ditt bibliotek (") + juce::String (mine.size()) + ")", sub);
     }
     m.addSeparator();
@@ -684,6 +697,7 @@ void KolvPanel::slotMenu (int lane)
         }
         if (r == 13) { likeBtn[(size_t) lane].triggerClick(); return; }
         if (r == 14) { chooseLibrary(); return; }
+        if (r == 16) { chooseOwnSound (lane); return; }
         if (r == 15)
         {
             auto panel = std::make_unique<KickVerkPanel> (proc, lane, [this] { refreshSlots(); });
@@ -994,8 +1008,65 @@ void KolvPanel::timerCallback()
     for (auto& g : gridAreas) repaint (g);
 }
 
+void KolvPanel::toggleStep (int lane, int step, bool accent)
+{
+    uint32_t m = proc.getUserSteps (lane);
+    if (proc.apvts.getRawParameterValue ("egen" + juce::String (lane))->load() < 0.5f)
+    {
+        // första klicket: börja från mönstret som spelas nu (16 steg), och slå på EGEN
+        const uint32_t now = proc.live.mask[(size_t) lane].load();
+        const int len = juce::jlimit (1, 32, proc.live.length[(size_t) lane].load());
+        m = 0;
+        for (int i = 0; i < 16; ++i) if ((now >> (i % len)) & 1u) m |= (1u << i);
+        if (auto* p = proc.apvts.getParameter ("egen" + juce::String (lane))) p->setValueNotifyingHost (1.0f);
+    }
+    const uint32_t on = 1u << step, acc = 1u << (16 + step);
+    if (accent)
+    {
+        if (! (m & on)) m |= on | acc;
+        else m ^= acc;
+    }
+    else
+    {
+        if (m & on) m &= ~(on | acc);
+        else m |= on;
+    }
+    proc.setUserSteps (lane, m);
+    repaint (gridAreas[(size_t) lane]);
+}
+
+void KolvPanel::chooseOwnSound (int lane)
+{
+    chooser = std::make_unique<juce::FileChooser> (u8 ("Välj ett ljud för ") + u8 (kolv::laneName (lane)),
+                                                   juce::File::getSpecialLocation (juce::File::userHomeDirectory), "*.wav;*.aif;*.aiff;*.flac");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [this, lane] (const juce::FileChooser& fc)
+    {
+        const auto f = fc.getResult();
+        if (! f.existsAsFile()) return;
+        if (proc.rack.isLoaded (lane)) proc.rack.unload (lane);
+        proc.setLaneSource (lane, "fil:" + f.getFullPathName());
+        setStatus (u8 (kolv::laneName (lane)) + ": " + proc.laneSoundName (lane));
+        refreshSlots();
+    });
+}
+
 void KolvPanel::mouseDown (const juce::MouseEvent& e)
 {
+    for (int l = 0; l < kolv::kLanes; ++l)
+    {
+        auto grid = gridAreas[(size_t) l].reduced (0, 12);
+        if (! grid.contains (e.getPosition())) continue;
+        if (KolvProcessor::isDemo) return;
+        const bool own = proc.apvts.getRawParameterValue ("egen" + juce::String (l))->load() > 0.5f;
+        const int len = own ? 16 : juce::jlimit (1, 32, proc.live.length[(size_t) l].load());
+        const float cell = (float) grid.getWidth() / (float) juce::jmax (16, len);
+        const int i = (int) ((float) (e.x - grid.getX()) / cell);
+        if (i < 0 || i >= 16) return;
+        toggleStep (l, i, e.mods.isPopupMenu() || e.mods.isShiftDown());
+        return;
+    }
+
     if (logoArea.contains (e.getPosition()))
     {
         about.setBounds (getLocalBounds());
@@ -1076,6 +1147,8 @@ void KolvPanel::resized()
         row.removeFromRight (8);
         row.removeFromLeft (64);
         lockBtn[(size_t) i].setBounds (row.removeFromLeft (44).withSizeKeepingCentre (44, 22));
+        row.removeFromLeft (4);
+        egenBtn[(size_t) i].setBounds (row.removeFromLeft (46).withSizeKeepingCentre (46, 22));
         row.removeFromLeft (4);
         lenBox[(size_t) i].setBounds (row.removeFromLeft (62).withSizeKeepingCentre (62, 22));
         row.removeFromLeft (8);
@@ -1184,6 +1257,8 @@ void KolvPanel::resized()
         multiUt.setBounds (line);
         toggles.removeFromTop (4);
     }
+    baraMidi.setBounds (toggles.removeFromTop (24).reduced (0, 2));
+    toggles.removeFromTop (4);
     {
         auto line = toggles.removeFromTop (28).reduced (0, 2);
         bibMenuBtn.setBounds (line.removeFromRight (26));
@@ -1452,6 +1527,12 @@ void KolvPanel::paintLanes (juce::Graphics& g, juce::Rectangle<int> r)
                 // villkor: bara nedre halvan fylld (spelar bara ibland)
                 if (cnd) { g.drawRoundedRectangle (in, 2.0f, 1.2f); g.fillRoundedRectangle (in.withTrimmedTop (in.getHeight() * 0.5f), 2.0f); }
                 else g.fillRoundedRectangle (in, 2.0f);
+                // EGEN accent: ett ljust streck överst
+                if ((proc.live.accMask[(size_t) l].load (std::memory_order_relaxed) >> i) & 1u)
+                {
+                    g.setColour (text);
+                    g.fillRect (in.getX() + 2.0f, in.getY() + 1.0f, in.getWidth() - 4.0f, 2.0f);
+                }
                 // steglås: en liten prick i hörnet (egen ton, längd eller ljud)
                 if ((lmask >> i) & 1u)
                 {

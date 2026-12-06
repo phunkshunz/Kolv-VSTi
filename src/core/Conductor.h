@@ -124,6 +124,8 @@ struct Settings
     float vari = 0.5f;       // VARIATION: hur olika varje båge blir
     bool locked[kLanes] = {};
     int laneLen[kLanes] = {};  // LÄNGD per spår: 0 = AUTO (stilen bestämmer), annars 3..32 steg (polymeter)
+    bool userOn[kLanes] = {};      // EGEN: spåret spelar användarens egna 16 steg i stället för dirigentens
+    uint32_t userSteps[kLanes] = {}; // bit 0–15 = steg på, bit 16–31 = accent
     bool tight = false;        // TAJT: allt på rutnätet (bara SVÄNG-ratten svänger), HAT/CLICK/PERC hålls på 16 steg
     int effLen (int l) const noexcept
     {

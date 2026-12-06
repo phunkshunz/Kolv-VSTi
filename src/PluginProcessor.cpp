@@ -99,6 +99,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
                                                    StringArray { String::fromUTF8 ("GM (trummor 10)"), String::fromUTF8 ("ETT PER SPÅR") }, 1));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "evighet", 1 }, "EVIGHET", true));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "tajt", 1 }, "TAJT", true));
+    // BARA MIDI: KOLV blir en ren sekvenser, ljudet tystas och noterna går ut som MIDI
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "baraMidi", 1 }, "BARA MIDI", false));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "stilVandring", 1 }, "STILVANDRING", true));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "tonVandring", 1 }, "TONVANDRING", true));
     // BYGGSÄTT och VARIATION: hur låtbågen byggs, och hur olika varje båge blir
@@ -174,6 +176,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout KolvProcessor::createLayout(
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { laneId ("ton", i), 1 }, nm + " TON", NormalisableRange<float> (-24.0f, 12.0f, 0.1f), 0.0f,
                                                       AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return (v > 0.05f ? "+" : "") + String (v, 1) + " st"; })));
         l.add (std::make_unique<AudioParameterBool> (ParameterID { laneId ("las", i), 1 }, nm + String::fromUTF8 (" LÅS"), false));
+        // EGEN: spåret spelar dina egna 16 steg (knappa in i rutnätet)
+        l.add (std::make_unique<AudioParameterBool> (ParameterID { laneId ("egen", i), 1 }, nm + " EGEN", false));
         // TÄTHET: 50 % = som dirigenten vill. Under: färre slag (betonade slag sparas). Över: spökslag i luckorna.
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { laneId ("tat", i), 1 }, nm + String::fromUTF8 (" TÄTHET"), NormalisableRange<float> (0.0f, 1.0f), 0.5f, pct));
         {
@@ -204,7 +208,7 @@ KolvProcessor::KolvProcessor()
     pSeed = get ("seed"); pStil = get ("stil"); pKaos = get ("kaos"); pSvaj = get ("svaj"); pFras = get ("fras"); pLangd = get ("langd");
     pEnergiAuto = get ("energiAuto"); pEnergi = get ("energi"); pSvang = get ("svang"); pPump = get ("pump");
     pRot = get ("rot"); pVolym = get ("volym"); pTempo = get ("tempo"); pSpela = get ("spela"); pMidiUt = get ("midiUt");
-    pKanaler = get ("kanaler"); pEvighet = get ("evighet"); pTajt = get ("tajt"); pStilVandring = get ("stilVandring"); pTonVandring = get ("tonVandring"); pByggsatt = get ("byggsatt"); pVariation = get ("variation");
+    pKanaler = get ("kanaler"); pEvighet = get ("evighet"); pTajt = get ("tajt"); pBaraMidi = get ("baraMidi"); pStilVandring = get ("stilVandring"); pTonVandring = get ("tonVandring"); pByggsatt = get ("byggsatt"); pVariation = get ("variation");
     for (int i = 0; i < kLanes; ++i)
     {
         pLevel[(size_t) i] = apvts.getRawParameterValue (laneId ("lvl", i));
@@ -212,6 +216,7 @@ KolvProcessor::KolvProcessor()
         pTat[(size_t) i] = apvts.getRawParameterValue (laneId ("tat", i));
         pLen[(size_t) i] = apvts.getRawParameterValue (laneId ("len", i));
         pLock[(size_t) i] = apvts.getRawParameterValue (laneId ("las", i));
+        pEgen[(size_t) i] = apvts.getRawParameterValue (laneId ("egen", i));
         pEko[(size_t) i] = apvts.getRawParameterValue (laneId ("eko", i));
     }
     pMuller = get ("muller"); pTryck = get ("tryck"); pMorker = get ("morker");
@@ -284,6 +289,11 @@ Settings KolvProcessor::buildSettings()
     s.plan = juce::jlimit (0, kolv::kNumPlans - 1, (int) pByggsatt->load());
     s.vari = pVariation->load();
     for (int i = 0; i < kLanes; ++i) s.locked[i] = pLock[(size_t) i]->load() > 0.5f;
+    for (int i = 0; i < kLanes; ++i)
+    {
+        s.userOn[i] = pEgen[(size_t) i]->load() > 0.5f;
+        s.userSteps[i] = userSteps[(size_t) i].load (std::memory_order_relaxed);
+    }
     for (int i = 0; i < kLanes; ++i) { const int c = juce::roundToInt (pLen[(size_t) i]->load()); s.laneLen[i] = c > 0 ? c + 2 : 0; }
 
     const int li = learnedIdx.load();
@@ -465,7 +475,8 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     bpm = juce::jlimit (20.0, 400.0, bpm);
     live.bpm.store (bpm, std::memory_order_relaxed);
 
-    const bool midiOut = ! isDemo && pMidiUt->load() > 0.5f;
+    const bool baraMidi = ! isDemo && pBaraMidi->load() > 0.5f;
+    const bool midiOut = ! isDemo && (pMidiUt->load() > 0.5f || baraMidi);
     if (! playing && wasPlaying)
         flushPending (midi, numSamples, true); // stopp: släpp alla toner (ljudsvansarna får ringa ut)
     wasPlaying = playing;
@@ -573,6 +584,14 @@ void KolvProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
                 std::copy_n (engines.laneOutL (l), n, dirL[l] + start);
                 std::copy_n (engines.laneOutR (l), n, dirR[l] + start);
             }
+    }
+
+    // BARA MIDI: tysta allt ljud (huvudutgången och egna utgångar), noterna går ut ändå
+    if (baraMidi)
+    {
+        mainBuf.clear();
+        for (int l = 0; l < kLanes; ++l)
+            if (dirL[l] != nullptr) { std::fill_n (dirL[l], numSamples, 0.0f); std::fill_n (dirR[l], numSamples, 0.0f); }
     }
 
     // not-av som inträffar i detta block (räknas från blockets början)
@@ -745,11 +764,20 @@ void KolvProcessor::publishLiveView (long globalStep)
             if (g.steps[i].on && g.steps[i].roll > 1) rmask |= (1u << i);
             if (g.steps[i].on && g.steps[i].lock != 0) lmask |= (1u << i);
         }
+        int shownLen = g.length;
+        if (pEgen[(size_t) l]->load() > 0.5f)
+        {
+            // EGEN: visa dina steg, alltid 16
+            const uint32_t u = userSteps[(size_t) l].load (std::memory_order_relaxed);
+            mask = u & 0xFFFFu; cmask = rmask = lmask = 0; shownLen = 16;
+            live.accMask[(size_t) l].store (u >> 16, std::memory_order_relaxed);
+        }
+        else live.accMask[(size_t) l].store (0, std::memory_order_relaxed);
         live.mask[(size_t) l].store (mask, std::memory_order_relaxed);
         live.condMask[(size_t) l].store (cmask, std::memory_order_relaxed);
         live.rollMask[(size_t) l].store (rmask, std::memory_order_relaxed);
         live.lockMask[(size_t) l].store (lmask, std::memory_order_relaxed);
-        live.length[(size_t) l].store (g.length, std::memory_order_relaxed);
+        live.length[(size_t) l].store (shownLen, std::memory_order_relaxed);
         live.active[(size_t) l].store (st.active[l], std::memory_order_relaxed);
     }
     live.globalStep.store (globalStep, std::memory_order_relaxed);
@@ -1038,6 +1066,9 @@ void KolvProcessor::setStateInformation (const void* data, int sizeInBytes)
         numPins = n;
         ++pinsVersion;
     }
+
+    for (int l = 0; l < kLanes; ++l)
+        userSteps[(size_t) l].store ((uint32_t) (juce::int64) apvts.state.getProperty ("steg" + juce::String (l), 0), std::memory_order_relaxed);
 
     for (int l = 0; l < kLanes; ++l)
         source[(size_t) l] = ljud.isValid() ? ljud.getProperty ("l" + juce::String (l)).toString() : juce::String();
@@ -1679,4 +1710,11 @@ void KolvProcessor::applyGung (int index)
     const auto& g = m[(size_t) juce::jlimit (0, (int) m.size() - 1, index)];
     for (int i = 0; i < kolv::kLanes; ++i) setParam (("drag" + juce::String (i)).toRawUTF8(), g.drag[i]);
     setParam ("luft", g.luft); setParam ("otakt", g.otakt); setParam ("troghet", g.troghet); setParam ("bana", g.bana);
+}
+
+void KolvProcessor::setUserSteps (int lane, uint32_t m)
+{
+    if (lane < 0 || lane >= kLanes) return;
+    userSteps[(size_t) lane].store (m, std::memory_order_relaxed);
+    apvts.state.setProperty ("steg" + juce::String (lane), (juce::int64) m, nullptr);
 }

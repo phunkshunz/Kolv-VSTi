@@ -4,6 +4,8 @@
 
 VST3 och AU för macOS, VST3 för Windows. Syskon till [BETONG](https://github.com/phunkshunz/Betong-VSTi), [ARMERING](https://github.com/phunkshunz/Armering-VSTi) och FUKT. Ett plugin från **MASKINHALLEN** / Phunkshunz AUDIO. Klicka på loggan för att läsa om båtvarvet Docklands.
 
+> **Version 1.10 — EGNA STEG + BARA MIDI.** Knappa in egna mönster: klicka i ett spårs rutnät (eller slå på **EGEN**) så spelar spåret dina 16 steg, högerklick eller shift ger accent. Perfekt för en kick som inte går 4/4. **BARA MIDI** gör KOLV till en ren sekvenser: ljudet tystas och noterna går ut som MIDI. **Ladda egen WAV...** i ljudmenyn lägger vilken fil som helst på ett spår. **TAJT** tar nu också bort alla trumrullar på HAT och PERC, och tre slag i ett steg (trioler) blir aldrig av.
+
 > **Version 1.9 — TAJT + RELEASE-ljud.** Ny knapp **TAJT** (på från början): allt slår rakt på rutnätet, bara SVÄNG-ratten svänger, och HAT, CLICK och PERC går i 16 steg (ingen "triolkänsla" av polymeter). Stutter-banan på PERC är av från början. Tre nya stilar: **HARDGROOVE**, **DRUMCODE RULL** och **PEAK RIDE**, plus fyra nya kit (Hardgroove Tape, Drumcode Rull, Peak Ride, Dub Djup). Alla 252 ljud är omputsade (`scripts/polish_library.py`): kickarna har fått anslag och kropp, toms och subbasar övertoner, och inga ljud slutar tvärt. Nivåerna är desamma, så kiten är i balans som förut.
 
 > **Version 1.0 — BETONGS ljud inbyggda.** KOLV låter bra direkt: alla 235 ljud och 44 kit från [BETONG](https://github.com/phunkshunz/Betong-VSTi) ligger i pluginet, och kitet väljs efter stilen. **NY IDÉ** ger en helt ny låt med ett klick, **◀ ▶** bläddrar bland idéerna. Plus allt från 0.9: EVIGHET, 16 stilar, LÄR, racket, GILLA/ÅNGRA och MIDI-export.

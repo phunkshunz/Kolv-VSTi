@@ -22,6 +22,8 @@ jobs:
           ./render_demo /tmp/kolv_test.wav 7
           c++ -std=c++17 -O2 -Isrc/core -Itests tests/groove_test.cpp -o groove_test
           ./groove_test
+          c++ -std=c++17 -O2 -Isrc -Isrc/core tests/tight_test.cpp -o tight_test
+          ./tight_test
 
       - name: Konfigurera
         run: >

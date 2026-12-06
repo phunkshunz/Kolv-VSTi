@@ -127,8 +127,23 @@ public:
                     if (! play) s.on = false;
                 }
 
+                // EGEN: användarens steg (16 per takt) tar över; inga villkor, rullar, fills eller glidning
+                const bool own = settings.userOn[l];
+                if (own)
+                {
+                    const uint32_t m = settings.userSteps[l];
+                    if ((m >> inBar) & 1u)
+                    {
+                        if (! s.on || s.vel < 60) s.vel = 100;
+                        s.on = true; s.roll = 1; s.prob = 1.0f; s.cond = 0; s.micro = 0.0f;
+                        s.accent = ((m >> (16 + inBar)) & 1u) != 0;
+                        if (s.accent && s.vel < 118) s.vel = 118;
+                    }
+                    else s.on = false;
+                }
+
                 // FILL: andra halvan av frasens sista takt fylls med spöknoter och rullar
-                if (st.fill && inBar >= 8 && (l == Hat || l == Click || l == Perc))
+                if (! own && st.fill && inBar >= 8 && (l == Hat || l == Click || l == Perc))
                 {
                     Rng f (hashOf (settings.seed, (uint64_t) k, (uint64_t) l + 555));
                     const float kaosF = 0.3f + 0.7f * settings.kaos;
@@ -136,7 +151,7 @@ public:
                     else if (s.on && s.roll == 1 && f.chance (0.4f * kaosF)) s.roll = (uint8_t) (inBar >= 14 ? 3 : 2);
                 }
                 // FÖRE DROPP: virvelrulle på click som växer genom andra halvan
-                if (st.preDrop && l == Click && inBar >= 8)
+                if (! own && st.preDrop && l == Click && inBar >= 8)
                 {
                     s = Step {}; s.on = true;
                     s.roll = (uint8_t) (inBar >= 14 ? 4 : (inBar >= 12 ? 3 : 2));
@@ -152,7 +167,7 @@ public:
                 }
 
                 // TOMRUM LUFT: tunnar ut, men aldrig kicken, accenter eller taktslagen (ankarna)
-                if (groove.luft > 0.0f && l != Kick && ! s.accent)
+                if (! own && groove.luft > 0.0f && l != Kick && ! s.accent)
                 {
                     const bool anchor = (inBar % 4) == 0 || (l == Bass && inBar == g.length / 4);
                     const float weight = anchor ? 0.15f : (s.vel < 70 ? 1.0f : 0.6f);
@@ -161,7 +176,7 @@ public:
                 }
 
                 double late = s.micro;
-                if (settings.tight)
+                if (settings.tight || own)
                 {
                     // TAJT: rakt på rutnätet, bara användarens SVÄNG-ratt får dra udda 16-delar
                     late = ((k & 1) == 1 && l != Kick) ? 0.25 * std::min (1.0f, swing) : 0.0;
@@ -173,8 +188,8 @@ public:
                     late += (double) std::clamp (l == Kick || l == Bass ? nav.kickMs : nav.pocketMs, 0.0f, 60.0f) * stepsPerMs;
                 }
                 else if ((k & 1) == 1 && l != Kick) late += 0.25 * std::min (1.0f, swing + settings.styleRef (st.style).swing + st.swingMod);
-                if (l == Stab && ! settings.tight) late += st.stabDrift;
-                if (groove.active() && ! settings.tight)
+                if (l == Stab && ! settings.tight && ! own) late += st.stabDrift;
+                if (groove.active() && ! settings.tight && ! own)
                 {
                     double ms = groove.dragMs[l];
                     if (l != Kick)
@@ -192,7 +207,13 @@ public:
                 late = std::clamp (late, -maxEarly, maxLate - 0.05);
 
                 // en rulle delar steget i 2–4 slag; varje slag lite svagare, sista lite starkare igen
-                const int roll = std::clamp ((int) s.roll, 1, 4);
+                int roll = std::clamp ((int) s.roll, 1, 4);
+                if (settings.tight || own)
+                {
+                    // TAJT: inga rullar på hats/perc, och aldrig tre slag (triol) i ett steg
+                    if (l == Hat || l == Perc) roll = 1;
+                    else if (roll == 3) roll = 2;
+                }
                 for (int j = 0; j < roll; ++j)
                 {
                     const double t = (double) k + late + (double) j / roll * (1.0 - std::clamp (late, 0.0, 0.5));

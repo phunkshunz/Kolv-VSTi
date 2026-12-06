@@ -19,7 +19,7 @@
 // Det GUI:t läser. Skrivs av audio-tråden, läses av GUI-timern. Bara atomics, inga lås.
 struct KolvLiveView
 {
-    std::array<std::atomic<uint32_t>, kolv::kLanes> mask {}, condMask {}, rollMask {}, lockMask {};
+    std::array<std::atomic<uint32_t>, kolv::kLanes> mask {}, condMask {}, rollMask {}, lockMask {}, accMask {};
         std::atomic<int> fill { 0 };   // 1 = fill, 2 = före dropp   // vilka steg som är på (32 bitar)
     std::array<std::atomic<int>, kolv::kLanes> length {};
     std::array<std::atomic<bool>, kolv::kLanes> active {};
@@ -93,6 +93,10 @@ public:
     // ---- LJUD: BETONGS kit och bibliotek ----
     // Källa per spår: "" = från kitet, "synt" = KOLVs syntmotor, annars namnet på ett ljud i biblioteket
     void setLaneSource (int lane, const juce::String& src);
+    // EGEN: dina 16 steg per spår (bit 0–15 på, bit 16–31 accent). Message-tråden skriver, ljudtråden läser.
+    void setUserSteps (int lane, uint32_t m);
+    uint32_t getUserSteps (int lane) const { return userSteps[(size_t) juce::jlimit (0, kolv::kLanes - 1, lane)].load(); }
+    std::array<std::atomic<uint32_t>, kolv::kLanes> userSteps {};
     juce::String laneSource (int lane) const { return lane >= 0 && lane < kolv::kLanes ? source[(size_t) lane] : juce::String(); }
     juce::String laneSoundName (int lane) const;   // det som spelas nu, för knappen
     void shuffleLaneSound (int lane);              // nytt ljud av samma sort
@@ -190,7 +194,8 @@ private:
     std::atomic<float>* pMidiUt {}; std::atomic<float>* pKanaler {};
     std::atomic<float>* pEvighet {}; std::atomic<float>* pTajt {}; std::atomic<float>* pStilVandring {}; std::atomic<float>* pTonVandring {};
     std::atomic<float>* pByggsatt {}; std::atomic<float>* pVariation {};
-    std::array<std::atomic<float>*, kolv::kLanes> pLevel {}, pLock {}, pEko {}, pTon {}, pLen {}, pTat {};
+    std::array<std::atomic<float>*, kolv::kLanes> pLevel {}, pLock {}, pEko {}, pTon {}, pLen {}, pTat {}, pEgen {};
+    std::atomic<float>* pBaraMidi {};
     std::atomic<float>* pMuller {}; std::atomic<float>* pTryck {}; std::atomic<float>* pMorker {};
     std::atomic<float>* pKross {}; std::atomic<float>* pSkev {}; std::atomic<float>* pEkoTid {};
     std::atomic<float>* pEkoFb {}; std::atomic<float>* pEkoTon {}; std::atomic<float>* pEkoNiv {};
