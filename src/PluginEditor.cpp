@@ -1257,8 +1257,6 @@ void KolvPanel::resized()
         multiUt.setBounds (line);
         toggles.removeFromTop (4);
     }
-    baraMidi.setBounds (toggles.removeFromTop (24).reduced (0, 2));
-    toggles.removeFromTop (4);
     {
         auto line = toggles.removeFromTop (28).reduced (0, 2);
         bibMenuBtn.setBounds (line.removeFromRight (26));
@@ -1270,9 +1268,17 @@ void KolvPanel::resized()
 
     c.removeFromLeft (16);
     auto actions = c;
-    for (auto* b : { &learnBtn, &gillaBtn, &angraBtn, &exportBtn })
+    for (auto* b : { &learnBtn, &gillaBtn, &angraBtn })
     {
         b->setBounds (actions.removeFromTop (28).reduced (0, 2));
+        actions.removeFromTop (4);
+    }
+    {
+        // EXPORT MIDI och BARA MIDI delar rad
+        auto line = actions.removeFromTop (28).reduced (0, 2);
+        exportBtn.setBounds (line.removeFromLeft (line.getWidth() / 2 + 8));
+        line.removeFromLeft (4);
+        baraMidi.setBounds (line);
         actions.removeFromTop (4);
     }
     byggsatt.setBounds (actions.removeFromTop (28).reduced (0, 2));
